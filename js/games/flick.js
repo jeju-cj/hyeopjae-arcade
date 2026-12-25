@@ -254,6 +254,7 @@
   GAMES.push({
     id: 'flick', name: '알까기', sub: '내 알을 놓고 튕겨서 밀어내기', color: '#c8954a',
     controls: 'drag', mirror: false, labels: {}, dragOffset: 0,
+    bands: ['#2a1f3d', '#1b2440'], // 남는 화면 칸 색
     local: { bg: '#1f2242', shared: true, crop: [20, 30, W - 40, 480] },
     shakeOn: { puck: 3, pop: 6 }, // 이 일이 생기면 화면이 살짝 흔들림
     help: '먼저 내 쪽 판에 알 다섯 개를 원하는 곳에 놓아요(놓은 알은 끌어서 옮겨요). 차례가 오면 내 알을 잡고 뒤로 당겼다 놓으면 튕겨 나가요. 상대 알을 모두 판 밖으로 밀어내면 이겨요.',

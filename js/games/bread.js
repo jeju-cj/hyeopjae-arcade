@@ -414,6 +414,7 @@
   GAMES.push({
     id: 'bread', name: '붕어빵 가게', sub: '먼저 구워 먼저 파는 쪽이 이겨요', color: '#d9893a',
     controls: 'tap', mirror: false, labels: {},
+    bands: ['#ffb98a', '#e8cf98'], // 남는 화면 칸 색
     local: { bg: '#e8cf98', crop: function (p) { return [p ? W - 620 : 0, 0, 620, H]; }, ctrl: 40 }, // 한 폰 둘이서: 반쪽마다 내 가게 쪽
     help: '빈 틀을 누르면 반죽, 한 번 더 누르면 속(팥·슈크림)이 들어가요. 아래 막대가 초록일 때 눌러서 뒤집고, 다시 초록일 때 꺼내요. 가운데 손님 주문만큼 보관대에 모이면 보관대를 눌러 건네요. 두 가게가 같은 손님을 두고 경쟁해요. 90초 동안 더 많이 번 쪽이 이겨요.',
     create: create, step: step, render: render, ai: ai, result: result

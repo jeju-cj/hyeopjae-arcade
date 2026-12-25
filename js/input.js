@@ -23,11 +23,29 @@ var Input = (function () {
       if (regs) pl.side = 'all';
       var u = Math.min(cw, ch * 1.9) / 100; // 기준 단위
       var br = clamp(u * 5.2, 30, 52), bs = clamp(u * 4.2, 26, 44);
-      if (regs) { br = clamp(cw * 0.115, 36, 58); bs = clamp(cw * 0.095, 30, 48); } // 둘이서: 엄지로 누르기 좋게 크게
+      if (regs && !pl.reg.side) { br = clamp(cw * 0.115, 36, 58); bs = clamp(cw * 0.095, 30, 48); } // 둘이서: 엄지로 누르기 좋게 크게
       var x0 = 0, x1 = cw;
       if (pl.side === 'left') x1 = cw / 2; if (pl.side === 'right') x0 = cw / 2;
       var mid = (x0 + x1) / 2, w = x1 - x0, solo = pl.side === 'all', R = pl.side === 'right';
-      if (game.controls === 'stick') {
+      if (game.controls === 'stick' && pl.reg.side) {
+        // 나란히 앉아 한 화면(가로 폰): 내 쪽 끝에 스틱은 아래, 버튼은 그 위로
+        var SR = pl.reg.side === 'R', rad2 = clamp(Math.min(cw * 2, ch) * 0.11, 38, 66), bb = clamp(Math.min(cw * 2, ch) * 0.1, 34, 58);
+        var ex = SR ? cw - rad2 - 18 : rad2 + 18;
+        layout.push({ pl: pl, type: 'stick', rad: rad2, x0: 0, x1: cw, hx: ex, hy: ch - rad2 - 18 });
+        var bx, by;
+        if (ch > cw * 1.15) { // 거의 네모난 화면(폴드 등): 스틱 옆 안쪽에 버튼
+          bx = SR ? ex - rad2 - bb - 26 : ex + rad2 + bb + 26; by = ch - bb - 22;
+          layout.push({ pl: pl, type: 'btn', key: 'a', x: bx, y: by, r: bb, label: game.labels.a });
+          if (game.labels.b) layout.push({ pl: pl, type: 'btn', key: 'b', x: bx + (SR ? -bb * 0.6 : bb * 0.6), y: by - bb * 2.2, r: bb * 0.85, label: game.labels.b });
+        } else { // 가로로 긴 폰: 화면 끝에 세로로 (스틱 위에 버튼)
+          bx = SR ? cw - bb - 14 : bb + 14; by = ch - rad2 * 2 - 36 - bb;
+          layout.push({ pl: pl, type: 'btn', key: 'a', x: bx, y: by, r: bb, label: game.labels.a });
+          if (game.labels.b) layout.push({ pl: pl, type: 'btn', key: 'b', x: bx + (SR ? -bb * 0.9 : bb * 0.9), y: by - bb * 2.1, r: bb * 0.85, label: game.labels.b });
+        }
+      } else if (game.controls === 'drag' && pl.reg.side) {
+        layout.push({ pl: pl, type: 'drag', x0: 0, x1: cw });
+        if (game.labels.b) { var SR2 = pl.reg.side === 'R', b2 = clamp(ch * 0.09, 30, 50); layout.push({ pl: pl, type: 'btn', key: 'b', x: SR2 ? cw - b2 - 12 : b2 + 12, y: ch - b2 - 12, r: b2, label: game.labels.b }); }
+      } else if (game.controls === 'stick') {
         var sz = solo ? { x0: 0, x1: cw * 0.5 } : (R ? { x0: x0 + w * 0.42, x1: x1 } : { x0: x0, x1: x0 + w * 0.58 });
         layout.push({ pl: pl, type: 'stick', rad: regs ? clamp(cw * 0.12, 40, 64) : clamp(Math.min(cw, ch) * 0.09, 34, 70), x0: sz.x0, x1: sz.x1, hx: regs ? Math.max(cw * 0.15, clamp(cw * 0.12, 40, 64) + 14) : solo ? cw * 0.14 : (R ? x1 - w * 0.22 : x0 + w * 0.22), hy: regs ? ch - clamp(cw * 0.12, 40, 64) - 26 : ch - clamp(ch * 0.24, 70, 130) });
         var ax = solo ? cw - br * 1.6 : (R ? x0 + br * 1.5 : x1 - br * 1.5), ay = ch - br * 1.6;
@@ -178,7 +196,7 @@ var Input = (function () {
         var kx = bx + inp.dx * rad, ky = by + inp.dy * rad;
         ctx.fillStyle = 'rgba(255,255,255,' + (st ? 0.7 : 0.4) + ')'; ctx.beginPath(); ctx.arc(kx, ky, rad * 0.45, 0, 7); ctx.fill();
         ctx.strokeStyle = 'rgba(16,20,44,0.35)'; ctx.stroke();
-        if (players.length > 1) txt(ctx, CHAR[c.pl.p].name, bx, by - rad - 12, 12, CHAR[c.pl.p].light);
+        if (players.length > 1 && !c.pl.reg.side) txt(ctx, CHAR[c.pl.p].name, bx, by - rad - 12, 12, CHAR[c.pl.p].light);
       } else if (c.type === 'btn' || c.type === 'hold') {
         var on = c.type === 'btn' ? inp[c.key] : (c.key === 'L' ? inp.dx < 0 : c.key === 'D' ? inp.dy > 0 : inp.dx > 0);
         ctx.fillStyle = on ? 'rgba(255,190,60,0.7)' : 'rgba(16,20,44,0.38)';

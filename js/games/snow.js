@@ -198,7 +198,8 @@
   GAMES.push({
     id: 'snow', name: '눈싸움', sub: '한라산 눈밭 한 판', color: '#6aa6e8',
     controls: 'stick', mirror: true, labels: { a: '던지기', b: '구르기' },
-    local: { bg: '#dfe9f3', shared: true, crop: [-190, TOP - 20, W + 380, BOT - TOP + 40] },
+    bands: ['#e9f1f9', '#e9f1f9'], // 남는 화면 칸 색
+    local: { side: true }, // 한 폰 둘이서: 가로 폰 한 화면에 나란히
     help: '던지기를 누르고 있으면 힘이 모이고, 떼면 상대에게 날아가요. 눈더미 뒤에 숨고, 구르기로 피하세요. 하트 5개를 먼저 다 뺏으면 이겨요.',
     create: create, step: step, render: render, ai: ai, result: result
   });

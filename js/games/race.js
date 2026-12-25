@@ -227,6 +227,7 @@
   GAMES.push({
     id: 'race', name: '귤 레이싱', sub: '피하고 먹고 먼저 도착', color: '#e8433a',
     controls: 'stick', mirror: false, labels: { a: '아이템', b: '' },
+    bands: ['#4f9a3d', '#4f9a3d'], // 남는 화면 칸 색
     local: { bg: '#4f9a3d', crop: function (p) { return [VX[p], 0, VW, H]; } }, // 한 폰 둘이서: 반쪽마다 내 길만
     shakeOn: { lose: 8, spike: 4 }, // 이 일이 생기면 화면이 살짝 흔들림
     help: '차는 저절로 달려요. 위쪽에 빨간 ! 가 깜빡이면 그 줄에 장애물이 와요. 좌우로 움직여 콘·돌·차·물웅덩이를 피하고, ?상자를 먹으면 아이템이 생겨요. 부스터는 빨리, 방패는 한 번 막아 주고, 귤껍질은 상대 길 앞에 떨어져요. 먼저 도착하면 이겨요.',

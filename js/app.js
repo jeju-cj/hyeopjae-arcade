@@ -4,7 +4,7 @@
   var $ = function (id) { return document.getElementById(id); };
   var cv = $('cv'), ctx = cv.getContext('2d');
   var G = null, s = null, mode = null, level = 1, me = 0, view = { me: 0, mirror: false, swap: false };
-  var shared = false, fld = {}, port = false, split = false, views = [], half = [{ sc: 1, ox: 0, oy: 0 }, { sc: 1, ox: 0, oy: 0 }], running = false, acc = 0, last = 0, aiMem = {}, aiQ = [], frameNo = 0, scale = 1, offX = 0, offY = 0, dpr = 1;
+  var side = false, shared = false, fld = {}, port = false, split = false, views = [], half = [{ sc: 1, ox: 0, oy: 0 }, { sc: 1, ox: 0, oy: 0 }], running = false, acc = 0, last = 0, aiMem = {}, aiQ = [], frameNo = 0, scale = 1, offX = 0, offY = 0, dpr = 1;
   // 온라인
   var remoteInp = emptyInput(), lastSeq = 0, seq = 0, hist = [], hostInp = emptyInput(), waitingReady = false, gotSnap = false;
   var myAgain = false, peerAgain = false, pingT = 0, lat = 0, inRoom = false;
@@ -195,20 +195,23 @@
     var online = mode === 'host' || mode === 'guest';
     view = { me: mode === 'local' ? -1 : (online ? me : 0), mirror: online && me === 1 && !!G.mirror, swap: online && me === 1 && !!(G.mirror || G.swap) };
     // 한 폰 둘이서: 화면을 위아래로 나눠 마주 앉음. 아래 = 1번 사람, 위 = 2번 사람(180도 돌려서, 내 쪽이 왼쪽에 오게)
-    split = mode === 'local'; shared = split && !!(G.local && G.local.shared);
-    views = [{ me: 0, mirror: false, swap: false }, { me: 1, mirror: !shared && !!G.mirror, swap: !shared && !!(G.mirror || G.swap) }];
+    // 옆에서 보는 게임(배구 등)은 가로 폰 한 화면에 나란히: 왼쪽 사람은 왼쪽 끝, 오른쪽 사람은 오른쪽 끝
+    side = mode === 'local' && !!(G.local && G.local.side);
+    split = mode === 'local' && !side; shared = split && !!(G.local && G.local.shared);
+    views = [{ me: 0, mirror: false, swap: false }, { me: 1, mirror: split && !shared && !!G.mirror, swap: split && !shared && !!(G.mirror || G.swap) }];
     // 한 폰 둘이서 + 게임이 세로 배치를 지원하면 폰을 세로로
-    port = mode === 'local' && !!G.local;
+    port = split && !!G.local;
     show('play'); $('play').classList.toggle('needland', !port); $('play').classList.toggle('needport', port); modal('result', false);
     $('rotate').querySelector('p').textContent = port ? '폰을 세로로 세우고 마주 앉아요' : '폰을 가로로 돌려 주세요';
     tryLandscape(port);
     resize();
     var locals = mode === 'local' ? [{ p: 0, side: 'all' }, { p: 1, side: 'all' }] : [{ p: online ? me : 0, side: 'all' }];
     Input.setup(cv, G, locals, function (x, y, p) {
+      if (side) { var Q = toPhys(x, y, p); return { x: (Q.x - offX) / scale, y: (Q.y - offY) / scale }; }
       if (split && shared) { var P = toPhys(x, y, p); return { x: fld.cx + (fld.h - fld.oy - P.y) / fld.sc, y: fld.cy + (P.x - fld.ox) / fld.sc }; }
       if (split) { var hf = half[p]; return { x: (x - hf.ox) / hf.sc + hf.cx, y: (y - hf.oy) / hf.sc + hf.cy }; }
       return { x: (x - offX) / scale, y: (y - offY) / scale };
-    }, split ? splitRegions : null);
+    }, split ? splitRegions : side ? sideRegions : null);
     $('netInfo').textContent = '';
     running = !online; // 온라인은 준비 신호(방장) / 첫 상태(참가자)를 받고 시작
     last = performance.now(); acc = 0;
@@ -236,8 +239,12 @@
     if (shared) { var dx = o.dx, dy = o.dy; if (p === 0) { o.dx = -dy; o.dy = dx; } else { o.dx = dy; o.dy = -dx; } }
     return o;
   }
+  function sideRegions() {
+    var w = cv.clientWidth || innerWidth, h = cv.clientHeight || innerHeight;
+    return [{ x: 0, y: 0, w: w / 2, h: h, rot: 0, side: 'L' }, { x: w / 2, y: 0, w: w / 2, h: h, rot: 0, side: 'R' }];
+  }
   function toPhys(x, y, p) {
-    var r = splitRegions()[p];
+    var r = (side ? sideRegions() : splitRegions())[p];
     return r.rot ? { x: r.x + r.w - x, y: r.y + r.h - y } : { x: x + r.x, y: y + r.y };
   }
   // 폰 위·아래 끝의 노치·막대 자리는 비워 둠
@@ -336,7 +343,7 @@
     dpr = Math.min(2.5, window.devicePixelRatio || 1);
     var w = cv.clientWidth || innerWidth, h = cv.clientHeight || innerHeight;
     cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
-    scale = Math.min(w / W, h / H); offX = (w - W * scale) / 2; offY = (h - H * scale) / 2;
+    scale = Math.min(w / W, h / H); offX = (w - W * scale) / 2; offY = (h - H * scale) * 0.22; // 남는 세로 칸은 아래쪽(조작부 자리)으로 몰아 줌
     var hh = h / 2;
     if (G && G.local && G.local.shared && mode === 'local') {
       // 경기장 하나를 세로로 돌려 화면 가득 (1번 쪽이 아래, 2번 쪽이 위)
@@ -346,7 +353,7 @@
     var rgs = splitRegions();
     half.forEach(function (hf, hp) {
       hf.cx = 0; hf.cy = 0; var hh = rgs[hp].h;
-      if (G && G.local && !G.local.shared && mode === 'local') {
+      if (G && G.local && !G.local.shared && !G.local.side && mode === 'local') {
         // 세로 폰: 반쪽마다 경기장을 가운데선 쪽에 크게, 조작부는 바깥 끝
         var c = typeof G.local.crop === 'function' ? G.local.crop(hp) : G.local.crop; hf.cx = c[0]; hf.cy = c[1];
         hf.sc = Math.min(w / c[2], (hh - Math.max(G.local.ctrl || 130, hh * 0.3)) / c[3]); hf.ox = (w - c[2] * hf.sc) / 2; hf.oy = 0; hf.cw = c[2]; hf.ch = c[3];
@@ -397,6 +404,8 @@
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.fillStyle = 'rgba(255,255,255,0.25)'; ctx.fillRect(0, rg[0].y - 1, rg[0].w, 2);
     } else {
+      // 화면 비율이 달라 남는 위·아래(또는 옆)는 게임 하늘·땅 색으로 채움
+      if (G.bands) { var cw0 = cv.width, ch0 = cv.height; ctx.fillStyle = G.bands[0]; ctx.fillRect(0, 0, cw0, ch0 / 2); ctx.fillStyle = G.bands[1]; ctx.fillRect(0, ch0 / 2, cw0, ch0 / 2); }
       ctx.setTransform(dpr * scale, 0, 0, dpr * scale, dpr * offX + shx, dpr * offY + shy);
       ctx.save(); ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.clip();
       G.render(ctx, s, view);
