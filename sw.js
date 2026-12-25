@@ -1,5 +1,5 @@
 // 협재오락실 오프라인 캐시 (혼자·한 폰 둘이서 모드는 인터넷 없이도 돼요)
-var C = 'hyeopjae-v1.3.0';
+var C = 'hyeopjae-v1.3.1';
 var FILES = ['./', 'index.html', 'css/style.css', 'js/util.js', 'js/pix.js', 'js/music.js', 'js/input.js', 'js/net.js', 'js/app.js',
   'js/games/volley.js', 'js/games/snow.js', 'js/games/bubble.js', 'js/games/hockey.js', 'js/games/bomb.js', 'js/games/blocks.js', 'js/games/bread.js', 'js/games/sky.js', 'js/games/flick.js', 'js/games/race.js', 'js/games/spin.js',
   'icon.svg', 'icon-192.png', 'manifest.webmanifest'];
