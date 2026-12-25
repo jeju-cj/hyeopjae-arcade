@@ -125,10 +125,14 @@
     g.addColorStop(0, '#ffffff'); g.addColorStop(0.35, c.light); g.addColorStop(1, c.dark);
     ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, SR, 0, 7); ctx.fill();
     ctx.strokeStyle = 'rgba(0,0,0,0.25)'; ctx.lineWidth = 1.5; ctx.stroke();
-    ctx.rotate(upr(view, p)); drawChar(ctx, p, 0, 1, SR * 0.6, { noShadow: true });
+    ctx.rotate(upr(view, p)); drawChar(ctx, p, 0, 1, SR * 0.6, { noShadow: true, vector: true });
     ctx.restore();
   }
   function render(ctx, s, view) {
+    PIX.pixelate(ctx, 0, 0, W, H, 3, function (c) { drawBoardLayer(c, s, view); });
+    renderRest(ctx, s, view);
+  }
+  function drawBoardLayer(ctx, s, view) {
     var g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#2a1f3d'); g.addColorStop(1, '#1b2440');
     ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
     // 바둑판
@@ -156,6 +160,8 @@
       if (o.out) ctx.globalAlpha = Math.max(0, o.fall / 0.6);
       stone(ctx, o, o.p, sc, view); ctx.globalAlpha = 1;
     });
+  }
+  function renderRest(ctx, s, view) {
     // 조준
     for (var q3 = 0; q3 < 2; q3++) {
       var a = s.aim[q3]; if (!a) continue;
@@ -170,7 +176,7 @@
     for (var k = 0; k < 2; k++) {
       if (view.field) { panelField(ctx, s, k); continue; }
       var x0 = k ? W - 125 : 125, cnt = mine(s, k).length;
-      drawChar(ctx, k, x0, 110, 36, { face: k ? -1 : 1, happy: s.over === k, hurt: s.over === 1 - k });
+      drawChar(ctx, k, x0, 110, 36, { face: k ? -1 : 1, anim: s.over === k ? 'win' : s.over === 1 - k ? 'hurt' : 'idle' });
       txt(ctx, CHAR[k].name + (view.me === k ? ' (나)' : ''), x0, 168, 17, CHAR[k].light);
       for (var n = 0; n < N; n++) { ctx.fillStyle = n < cnt ? CHAR[k].color : 'rgba(255,255,255,0.15)'; ctx.beginPath(); ctx.arc(x0 - 48 + n * 24, 200, 9, 0, 7); ctx.fill(); }
       txt(ctx, (s.wins[k] >= 1 ? '★' : '☆') + (s.wins[k] >= 2 ? '★' : '☆'), x0, 140 + 0 * 0 + 86, 16, '#ffd24a');

@@ -113,7 +113,7 @@
     ctx.restore();
     // 위에 탄 캐릭터
     ctx.rotate(upr(view, p) - wob);
-    drawChar(ctx, p, 0, -2, TR * 0.55, { noShadow: true, hurt: t.dead || t.spin < 20, happy: s.over === p });
+    drawChar(ctx, p, 0, -2, TR * 0.55, { noShadow: true, vector: true, hurt: t.dead || t.spin < 20, happy: s.over === p });
     ctx.restore();
     // 회전 고리 (얼마나 돌고 있는지) + 돌진 준비 표시
     if (!t.out && !t.dead) {
@@ -128,6 +128,7 @@
     ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
     ctx.save();
     if (s.shake > 0) ctx.translate(Math.sin(s.t * 90) * 7 * s.shake / 0.25, Math.cos(s.t * 70) * 4 * s.shake / 0.25);
+    PIX.pixelate(ctx, 0, 0, W, H, 3, function (ctx) { // 접시·팽이는 도트로
     // 접시
     ctx.fillStyle = '#0d1426'; ctx.beginPath(); ctx.arc(CX, CY + 8, AR + 18, 0, 7); ctx.fill();
     var dg = ctx.createRadialGradient(CX, CY, 20, CX, CY, AR + 10);
@@ -137,13 +138,14 @@
     [0.33, 0.66].forEach(function (k) { ctx.beginPath(); ctx.arc(CX, CY, AR * k, 0, 7); ctx.stroke(); });
     ctx.strokeStyle = '#ff9a1f'; ctx.lineWidth = 6; ctx.beginPath(); ctx.arc(CX, CY, AR + 10, 0, 7); ctx.stroke();
     drawTop(ctx, s, 0, view); drawTop(ctx, s, 1, view);
-    s.sparks.forEach(function (q) { ctx.fillStyle = 'rgba(255,' + (200 + (q.t * 100 | 0)) + ',90,' + Math.min(1, q.t * 3) + ')'; ctx.fillRect(q.x - 2, q.y - 2, 4, 4); });
+    s.sparks.forEach(function (q) { ctx.fillStyle = 'rgba(255,' + (200 + (q.t * 100 | 0)) + ',90,' + Math.min(1, q.t * 3) + ')'; ctx.fillRect(q.x - 3, q.y - 3, 6, 6); });
+    });
     ctx.restore();
     // 회전 막대 (얼마나 돌고 있는지)
     if (!view.field) {
       for (var p = 0; p < 2; p++) {
         var x0 = p ? W - 150 : 30, t = s.tp[p];
-        drawChar(ctx, p, x0 + 60, 110, 26, { noShadow: true, face: p ? -1 : 1 });
+        drawChar(ctx, p, x0 + 60, 110, 26, { noShadow: true, face: p ? -1 : 1, anim: s.over === p ? 'win' : s.over === 1 - p ? 'hurt' : 'idle', t: s.t });
         txt(ctx, CHAR[p].name + (view.me === p ? ' (나)' : ''), x0 + 60, 152, 15, CHAR[p].light);
         ctx.fillStyle = 'rgba(255,255,255,0.12)'; rrect(ctx, x0, 172, 120, 14, 7); ctx.fill();
         ctx.fillStyle = t.spin > 40 ? '#7bd14a' : t.spin > 20 ? '#ffd23f' : '#ff5d5d'; rrect(ctx, x0, 172, 120 * Math.max(0, t.spin) / SPIN0, 14, 7); ctx.fill();

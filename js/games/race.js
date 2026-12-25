@@ -108,6 +108,8 @@
   function drawView(ctx, s, p, view) {
     var vx = VX[p], o = s.pl[p], cx = vx + VW / 2, carY = CARY, camY = o.y;
     ctx.save(); ctx.beginPath(); ctx.rect(vx, 0, VW, H); ctx.clip();
+    var warn = [];
+    PIX.pixelate(ctx, vx, 0, VW, H, 3, function (ctx) { // 길·풍경·차는 도트로
     // 풀밭·돌담·귤나무
     ctx.fillStyle = '#6dbb4f'; ctx.fillRect(vx, 0, VW, H);
     var tile = 120, off = camY % tile;
@@ -138,7 +140,6 @@
       else { ctx.fillStyle = 'hsl(' + ((s.t * 120 + k * 40) % 360) + ',80%,60%)'; rrect(ctx, x - 15, y - 15 + b, 30, 30, 8); ctx.fill(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 2.5; ctx.stroke(); txt(ctx, '?', x, y + b + 1, 18, '#fff'); }
     });
     // 장애물
-    var warn = [];
     s.ob.forEach(function (ob) {
       var y = sy(obY(ob, s)), x = sx(ob.x);
       // 화면 위쪽 바로 너머에 있는 장애물은 미리 경고
@@ -174,6 +175,7 @@
     var op = s.pl[1 - p], oy = sy(op.y);
     if (oy > -60 && oy < H + 60) { ctx.globalAlpha = 0.35; car(ctx, 1 - p, sx(op.x), oy, op, s); ctx.globalAlpha = 1; }
     car(ctx, p, sx(o.x), carY, o, s);
+    });
     // 속도 줄
     if (o.boost > 0) { ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.lineWidth = 2; for (var l = 0; l < 6; l++) { var lx = vx + 30 + ((l * 79 + Math.floor(s.t * 30) * 13) % (VW - 60)), ly = (l * 97 + s.t * 900) % H; ctx.beginPath(); ctx.moveTo(lx, ly); ctx.lineTo(lx, ly + 40); ctx.stroke(); } }
     // 정보
