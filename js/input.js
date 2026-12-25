@@ -1,25 +1,34 @@
 'use strict';
 // 터치 조작판 + 키보드
 var Input = (function () {
-  var cv, game, players = [], ptrs = {}, layout = [], cw = 0, ch = 0, toWorld = null, keys = {};
-  // players: [{p:0, inp:{...}, side:'all'|'left'|'right'}]
-  function setup(canvas, g, localPlayers, worldFn) {
-    cv = canvas; game = g; toWorld = worldFn; ptrs = {};
-    players = localPlayers.map(function (lp) { return { p: lp.p, side: lp.side, inp: emptyInput(), stick: null }; });
+  var cv, game, players = [], ptrs = {}, layout = [], cw = 0, ch = 0, toWorld = null, keys = {}, regFn = null;
+  // players: [{p:0, inp:{...}, side:'all'|'left'|'right', reg:{x,y,w,h,rot}}]
+  // reg: 그 사람의 화면 칸. rot이면 180도 돌려서(마주 앉은 사람) 그 칸 안의 좌표로 다룸
+  function setup(canvas, g, localPlayers, worldFn, regions) {
+    cv = canvas; game = g; toWorld = worldFn; ptrs = {}; regFn = regions || null;
+    players = localPlayers.map(function (lp) { return { p: lp.p, side: lp.side, inp: emptyInput(), stick: null, reg: null }; });
     relayout();
+  }
+  function toLocal(pl, x, y) {
+    var r = pl.reg;
+    return r.rot ? { x: r.x + r.w - x, y: r.y + r.h - y } : { x: x - r.x, y: y - r.y };
   }
   function relayout() {
     if (!cv) return;
-    cw = cv.clientWidth; ch = cv.clientHeight; layout = [];
-    var u = Math.min(cw, ch * 1.9) / 100; // 기준 단위
-    var br = clamp(u * 5.2, 30, 52), bs = clamp(u * 4.2, 26, 44);
-    players.forEach(function (pl) {
+    var CW0 = cv.clientWidth, CH0 = cv.clientHeight; layout = [];
+    var regs = regFn ? regFn() : null;
+    players.forEach(function (pl, pi) {
+      pl.reg = regs ? regs[pi] : { x: 0, y: 0, w: CW0, h: CH0, rot: 0 };
+      cw = pl.reg.w; ch = pl.reg.h;
+      if (regs) pl.side = 'all';
+      var u = Math.min(cw, ch * 1.9) / 100; // 기준 단위
+      var br = clamp(u * 5.2, 30, 52), bs = clamp(u * 4.2, 26, 44);
       var x0 = 0, x1 = cw;
       if (pl.side === 'left') x1 = cw / 2; if (pl.side === 'right') x0 = cw / 2;
       var mid = (x0 + x1) / 2, w = x1 - x0, solo = pl.side === 'all', R = pl.side === 'right';
       if (game.controls === 'stick') {
         var sz = solo ? { x0: 0, x1: cw * 0.5 } : (R ? { x0: x0 + w * 0.42, x1: x1 } : { x0: x0, x1: x0 + w * 0.58 });
-        layout.push({ pl: pl, type: 'stick', x0: sz.x0, x1: sz.x1, hx: solo ? cw * 0.14 : (R ? x1 - w * 0.22 : x0 + w * 0.22), hy: ch - clamp(ch * 0.24, 70, 130) });
+        layout.push({ pl: pl, type: 'stick', rad: clamp(Math.min(cw, ch) * 0.09, 34, 70), x0: sz.x0, x1: sz.x1, hx: solo ? cw * 0.14 : (R ? x1 - w * 0.22 : x0 + w * 0.22), hy: ch - clamp(ch * 0.24, 70, 130) });
         var ax = solo ? cw - br * 1.6 : (R ? x0 + br * 1.5 : x1 - br * 1.5), ay = ch - br * 1.6;
         layout.push({ pl: pl, type: 'btn', key: 'a', x: ax, y: ay, r: br, label: game.labels.a });
         if (game.labels.b) layout.push({ pl: pl, type: 'btn', key: 'b', x: solo ? ax - br * 2.4 : ax, y: solo ? ay + br * 0.35 : ay - br * 2.3, r: bs, label: game.labels.b });
@@ -42,19 +51,24 @@ var Input = (function () {
       void mid;
     });
   }
-  function hitTest(x, y) {
-    var best = null, bd = 1e9;
-    layout.forEach(function (c) {
+  function hitTest(px, py) {
+    var best = null, bd = 1e9, pl = null;
+    for (var k = 0; k < players.length; k++) { var r = players[k].reg; if (r && px >= r.x && px <= r.x + r.w && py >= r.y && py <= r.y + r.h) { pl = players[k]; break; } }
+    if (!pl) return null;
+    var L = toLocal(pl, px, py), x = L.x, y = L.y;
+    var mine = layout.filter(function (c) { return c.pl === pl; });
+    mine.forEach(function (c) {
       if (c.type === 'btn' || c.type === 'hold') { var d = dist(x, y, c.x, c.y); if (d < c.r * 1.35 && d < bd) { bd = d; best = c; } }
     });
     if (best) return best;
-    for (var i = 0; i < layout.length; i++) { var c = layout[i]; if ((c.type === 'stick' || c.type === 'drag' || c.type === 'tap') && x >= c.x0 && x <= c.x1) return c; }
+    for (var i = 0; i < mine.length; i++) { var c = mine[i]; if ((c.type === 'stick' || c.type === 'drag' || c.type === 'tap') && x >= c.x0 && x <= c.x1) return c; }
     return null;
   }
   function down(e) {
     e.preventDefault(); SFX.init();
-    var x = e.offsetX, y = e.offsetY, c = hitTest(x, y);
+    var c = hitTest(e.offsetX, e.offsetY);
     if (!c) return;
+    var L = toLocal(c.pl, e.offsetX, e.offsetY), x = L.x, y = L.y;
     try { cv.setPointerCapture(e.pointerId); } catch (er) { }
     var pt = { c: c, ox: x, oy: y, x: x, y: y };
     ptrs[e.pointerId] = pt;
@@ -63,13 +77,13 @@ var Input = (function () {
     else if (c.type === 'hold') { applyHold(c.pl); }
     else if (c.type === 'stick') { pt.ox = c.hx; pt.oy = c.hy; c.pl.stick = pt; stickVec(pt, inp); }
     else if (c.type === 'drag') { setDrag(c.pl, x, y); }
-    else if (c.type === 'tap') { var w = toWorld(x, y); inp.tx = w.x; inp.ty = w.y; inp.an++; inp.a = true; }
+    else if (c.type === 'tap') { var w = toWorld(x, y, c.pl.p); inp.tx = w.x; inp.ty = w.y; inp.an++; inp.a = true; }
   }
   function move(e) {
     var pt = ptrs[e.pointerId]; if (!pt) return;
     e.preventDefault();
-    pt.x = e.offsetX; pt.y = e.offsetY;
-    var c = pt.c, inp = c.pl.inp;
+    var c = pt.c, inp = c.pl.inp, L = toLocal(c.pl, e.offsetX, e.offsetY);
+    pt.x = L.x; pt.y = L.y;
     if (c.type === 'stick') stickVec(pt, inp);
     else if (c.type === 'drag') setDrag(c.pl, pt.x, pt.y);
     else if (c.type === 'hold') applyHold(c.pl);
@@ -86,7 +100,7 @@ var Input = (function () {
   }
   // 고정 조이스틱: 정해진 자리를 가운데로 보고 손가락 방향만큼 기울임
   function stickVec(pt, inp) {
-    var dx = pt.x - pt.ox, dy = pt.y - pt.oy, rad = clamp(Math.min(cw, ch) * 0.09, 34, 70), d = Math.sqrt(dx * dx + dy * dy);
+    var dx = pt.x - pt.ox, dy = pt.y - pt.oy, rad = pt.c.rad, d = Math.sqrt(dx * dx + dy * dy);
     if (d > rad) { dx = dx / d * rad; dy = dy / d * rad; d = rad; }
     inp.dx = d < rad * 0.18 ? 0 : dx / rad; inp.dy = d < rad * 0.18 ? 0 : dy / rad;
   }
@@ -96,7 +110,7 @@ var Input = (function () {
     pl.inp.dx = (R ? 1 : 0) - (L ? 1 : 0); pl.inp.dy = D ? 1 : 0;
   }
   function setDrag(pl, x, y) {
-    var w = toWorld(x, y);
+    var w = toWorld(x, y, pl.p);
     // 손가락 바로 아래보다 조금 위에 채가 오게
     pl.inp.tp = true; pl.inp.tx = w.x; pl.inp.ty = w.y - (game.dragOffset != null ? game.dragOffset : 30);
   }
@@ -138,10 +152,16 @@ var Input = (function () {
   function clear() { players = []; ptrs = {}; layout = []; }
   // 조작판 그리기 (화면 좌표, dpr 적용된 ctx)
   function draw(ctx) {
+    var cur = null;
     layout.forEach(function (c) {
-      var inp = c.pl.inp;
+      var inp = c.pl.inp, r = c.pl.reg;
+      if (cur !== c.pl) {
+        if (cur) ctx.restore();
+        cur = c.pl; ctx.save();
+        if (r.rot) { ctx.translate(r.x + r.w, r.y + r.h); ctx.rotate(Math.PI); } else ctx.translate(r.x, r.y);
+      }
       if (c.type === 'stick') {
-        var st = c.pl.stick, bx = st ? st.ox : c.hx, by = st ? st.oy : c.hy, rad = clamp(Math.min(cw, ch) * 0.09, 34, 70);
+        var st = c.pl.stick, bx = st ? st.ox : c.hx, by = st ? st.oy : c.hy, rad = c.rad;
         ctx.fillStyle = 'rgba(16,20,44,' + (st ? 0.32 : 0.18) + ')'; ctx.beginPath(); ctx.arc(bx, by, rad, 0, 7); ctx.fill();
         ctx.strokeStyle = 'rgba(255,255,255,' + (st ? 0.6 : 0.35) + ')'; ctx.lineWidth = 2; ctx.stroke();
         var kx = bx + inp.dx * rad, ky = by + inp.dy * rad;
@@ -155,9 +175,10 @@ var Input = (function () {
         ctx.strokeStyle = players.length > 1 ? CHAR[c.pl.p].color : 'rgba(255,255,255,0.6)'; ctx.lineWidth = 2.5; ctx.stroke();
         txt(ctx, c.label, c.x, c.y + 1, clamp(c.r * (c.label.length > 1 ? 0.42 : 0.62), 11, 24), 'rgba(255,255,255,0.92)');
       } else if (c.type === 'drag' && players.length > 1 && !c.pl.inp.tp) {
-        txt(ctx, CHAR[c.pl.p].name + ' 쪽', (c.x0 + c.x1) / 2, ch - 24, 13, 'rgba(255,255,255,0.45)');
+        txt(ctx, CHAR[c.pl.p].name + ' 쪽', (c.x0 + c.x1) / 2, r.h - 24, 13, 'rgba(255,255,255,0.45)');
       }
     });
+    if (cur) ctx.restore();
   }
   return { setup: setup, bind: bind, get: get, draw: draw, relayout: relayout, clear: clear };
 })();

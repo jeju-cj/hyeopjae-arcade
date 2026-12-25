@@ -4,7 +4,7 @@
   var $ = function (id) { return document.getElementById(id); };
   var cv = $('cv'), ctx = cv.getContext('2d');
   var G = null, s = null, mode = null, level = 1, me = 0, view = { me: 0, mirror: false, swap: false };
-  var running = false, acc = 0, last = 0, aiMem = {}, aiQ = [], frameNo = 0, scale = 1, offX = 0, offY = 0, dpr = 1;
+  var split = false, views = [], half = { sc: 1, ox: 0, oy: 0 }, running = false, acc = 0, last = 0, aiMem = {}, aiQ = [], frameNo = 0, scale = 1, offX = 0, offY = 0, dpr = 1;
   // 온라인
   var remoteInp = emptyInput(), lastSeq = 0, seq = 0, hist = [], hostInp = emptyInput(), waitingReady = false, gotSnap = false;
   var myAgain = false, peerAgain = false, pingT = 0, lat = 0, inRoom = false;
@@ -194,11 +194,17 @@
     aiMem = { lvl: LV[level].lvl }; aiQ = [];
     var online = mode === 'host' || mode === 'guest';
     view = { me: mode === 'local' ? -1 : (online ? me : 0), mirror: online && me === 1 && !!G.mirror, swap: online && me === 1 && !!(G.mirror || G.swap) };
+    // 한 폰 둘이서: 화면을 위아래로 나눠 마주 앉음. 아래 = 1번 사람, 위 = 2번 사람(180도 돌려서, 내 쪽이 왼쪽에 오게)
+    split = mode === 'local';
+    views = [{ me: 0, mirror: false, swap: false }, { me: 1, mirror: !!G.mirror, swap: !!(G.mirror || G.swap) }];
     show('play'); $('play').classList.add('needland'); modal('result', false);
     tryLandscape();
     resize();
-    var locals = mode === 'local' ? [{ p: 0, side: 'left' }, { p: 1, side: 'right' }] : [{ p: online ? me : 0, side: 'all' }];
-    Input.setup(cv, G, locals, function (x, y) { return { x: (x - offX) / scale, y: (y - offY) / scale }; });
+    var locals = mode === 'local' ? [{ p: 0, side: 'all' }, { p: 1, side: 'all' }] : [{ p: online ? me : 0, side: 'all' }];
+    Input.setup(cv, G, locals, function (x, y) {
+      if (split) return { x: (x - half.ox) / half.sc, y: (y - half.oy) / half.sc };
+      return { x: (x - offX) / scale, y: (y - offY) / scale };
+    }, split ? splitRegions : null);
     $('netInfo').textContent = '';
     running = !online; // 온라인은 준비 신호(방장) / 첫 상태(참가자)를 받고 시작
     last = performance.now(); acc = 0;
@@ -214,10 +220,15 @@
       }
     } catch (e) { }
   }
-  function conv(inp) {
+  function conv(inp) { return convV(inp, view); }
+  function convV(inp, v) {
     var o = { dx: inp.dx, dy: inp.dy, a: inp.a, b: inp.b, an: inp.an, bn: inp.bn, tp: inp.tp, tx: inp.tx, ty: inp.ty };
-    if (view.mirror) { o.dx = -o.dx; o.tx = W - o.tx; }
+    if (v.mirror) { o.dx = -o.dx; o.tx = W - o.tx; }
     return o;
+  }
+  function splitRegions() {
+    var w = cv.clientWidth || innerWidth, h = cv.clientHeight || innerHeight, hh = h / 2;
+    return [{ x: 0, y: hh, w: w, h: hh, rot: 0 }, { x: 0, y: 0, w: w, h: hh, rot: 1 }];
   }
   function aiInput() {
     aiQ.push(G.ai(s, 1, aiMem));
@@ -227,7 +238,7 @@
   function playEv(st) { if (st.ev && st.ev.length) { st.ev.forEach(function (e) { SFX.play(e); }); st.ev = []; } }
   function tick() {
     if (mode === 'solo') { G.step(s, [conv(Input.get(0)), aiInput()]); playEv(s); }
-    else if (mode === 'local') { G.step(s, [Input.get(0), Input.get(1)]); playEv(s); }
+    else if (mode === 'local') { G.step(s, [convV(Input.get(0), views[0]), convV(Input.get(1), views[1])]); playEv(s); }
     else if (mode === 'host') {
       var mine = conv(Input.get(0));
       G.step(s, [mine, remoteInp]); playEv(s);
@@ -298,6 +309,7 @@
     var w = cv.clientWidth || innerWidth, h = cv.clientHeight || innerHeight;
     cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
     scale = Math.min(w / W, h / H); offX = (w - W * scale) / 2; offY = (h - H * scale) / 2;
+    var hh = h / 2; half.sc = Math.min(w / W, hh / H); half.ox = (w - W * half.sc) / 2; half.oy = (hh - H * half.sc) / 2;
     Input.relayout();
   }
   window.addEventListener('resize', function () { if ($('play').classList.contains('on')) resize(); });
@@ -305,10 +317,25 @@
     if (!s || !G) return;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.fillStyle = '#0b1020'; ctx.fillRect(0, 0, cv.width, cv.height);
-    ctx.setTransform(dpr * scale, 0, 0, dpr * scale, dpr * offX, dpr * offY);
-    ctx.save(); ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.clip();
-    G.render(ctx, s, view);
-    ctx.restore();
+    if (split) {
+      var rg = splitRegions();
+      for (var k = 0; k < 2; k++) {
+        var r = rg[k];
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        if (r.rot) { ctx.translate(r.x + r.w, r.y + r.h); ctx.rotate(Math.PI); } else ctx.translate(r.x, r.y);
+        ctx.translate(half.ox, half.oy); ctx.scale(half.sc, half.sc);
+        ctx.save(); ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.clip();
+        G.render(ctx, s, views[k]);
+        ctx.restore();
+      }
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.fillStyle = 'rgba(255,255,255,0.25)'; ctx.fillRect(0, rg[0].y - 1, rg[0].w, 2);
+    } else {
+      ctx.setTransform(dpr * scale, 0, 0, dpr * scale, dpr * offX, dpr * offY);
+      ctx.save(); ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.clip();
+      G.render(ctx, s, view);
+      ctx.restore();
+    }
     if ((mode === 'host' && waitingReady) || (mode === 'guest' && !gotSnap)) banner(ctx, '친구를 기다리는 중…');
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     Input.draw(ctx);
