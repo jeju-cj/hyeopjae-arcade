@@ -28,7 +28,7 @@
   function mir(c) { return GW - 1 - c; }
   function create(seed) {
     var s = { seed: seed | 0, t: 0, time: TIME, over: -2, msg: '', start: 2.2, fx: [], puffs: [], items: [], king: null, kingT: 40, fuelT: 14 };
-    s.cars = [0, 1].map(function (p) { var c = p ? GW - 1 : 0; return { p: p, x: c, y: GH - 1, d: [0, -1], want: null, fl: 0, fuel: 100, spin: 0, dead: 0, inv: 1.5, cd: 0, home: [c, GH - 1], face: p ? -1 : 1, honk: 0 }; });
+    s.cars = [0, 1].map(function (p) { var c = p ? GW - 1 : 0; return { p: p, x: c, y: 7, d: [p ? -1 : 1, 0], want: null, fl: 0, fuel: 100, spin: 0, dead: 0, inv: 1.5, cd: 0, home: [c, 7], face: p ? -1 : 1, honk: 0 }; });
     s.flags = [];
     FLAGS.forEach(function (f) { s.flags.push({ x: f[1], y: f[0] }); s.flags.push({ x: mir(f[1]), y: f[0] }); });
     s.rocks = [];
@@ -119,7 +119,7 @@
     s.cars.forEach(function (o) {
       var i = inp[o.p];
       o.inv = Math.max(0, o.inv - DT); o.cd = Math.max(0, o.cd - DT); o.honk = Math.max(0, o.honk - DT);
-      if (o.dead > 0) { o.dead -= DT; if (o.dead <= 0) { o.x = o.home[0]; o.y = o.home[1]; o.d = [0, -1]; o.inv = 2; } return; }
+      if (o.dead > 0) { o.dead -= DT; if (o.dead <= 0) { o.x = o.home[0]; o.y = o.home[1]; o.d = [o.p ? -1 : 1, 0]; o.inv = 2; } return; }
       o.fuel = Math.max(0, o.fuel - DT * 0.9);
       if (Math.abs(i.dx) > 0.35 || Math.abs(i.dy) > 0.35) o.want = Math.abs(i.dx) > Math.abs(i.dy) ? [i.dx > 0 ? 1 : -1, 0] : [0, i.dy > 0 ? 1 : -1];
       if (o.d[0]) o.face = o.d[0];
@@ -354,7 +354,7 @@
     id: 'fart', music: 'race', name: '방구차', sub: '깃발 모으고 방구로 따돌리기', color: '#e8433a',
     controls: 'stick', mirror: false, labels: { a: '방구', b: '' },
     bands: ['#2b3a2a', '#2b3a2a'],
-    local: { bg: '#2b3a2a', shared: true, crop: [0, OY - 8, W, GH * CS + 16], edge: W - 10 },
+    local: { bg: '#2b3a2a', shared: true, crop: [OX - 150, OY - 8, GW * CS + 300, GH * CS + 16], edge: OX + GW * CS + 6 },
     shakeOn: { splat: 5 },
     help: '스틱으로 골목을 달려 노란 깃발을 모아요. 빨간 차에 부딪히거나 바위에 박으면 깃발 하나를 떨어뜨리고 집에서 다시 출발. 방구 버튼을 누르면 뒤로 연기가 나와 닿은 빨간 차는 3초 멈추고, 상대 차는 빙글 돌아요. 방구는 연료를 쓰고, 연료는 시간이 지나면 줄어요. 빨간 기름통으로 채우세요. 깃발을 먹으면 다른 곳에 새 깃발이 생겨요. 가운데에 가끔 왕깃발(+3)이 나오고, 50초부터 빨간 차가 하나 더! 100초 뒤 깃발이 많은 쪽이 승리.',
     create: create, step: step, render: render, ai: ai, result: result
