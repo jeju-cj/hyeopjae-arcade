@@ -240,9 +240,12 @@
     var r = splitRegions()[p];
     return r.rot ? { x: r.x + r.w - x, y: r.y + r.h - y } : { x: x + r.x, y: y + r.y };
   }
+  // 폰 위·아래 끝의 노치·막대 자리는 비워 둠
+  function inset(name) { var v = parseFloat(getComputedStyle(document.documentElement).getPropertyValue(name)); return isNaN(v) ? 0 : v; }
   function splitRegions() {
     var w = cv.clientWidth || innerWidth, h = cv.clientHeight || innerHeight, hh = h / 2;
-    return [{ x: 0, y: hh, w: w, h: hh, rot: 0 }, { x: 0, y: 0, w: w, h: hh, rot: 1 }];
+    var st = inset('--sat'), sb = inset('--sab');
+    return [{ x: 0, y: hh, w: w, h: hh - sb, rot: 0 }, { x: 0, y: st, w: w, h: hh - st, rot: 1 }];
   }
   function aiInput() {
     aiQ.push(G.ai(s, 1, aiMem));
@@ -340,8 +343,9 @@
       var cs = G.local.crop; fld.cx = cs[0]; fld.cy = cs[1]; fld.cw = cs[2]; fld.ch = cs[3];
       fld.sc = Math.min(w / cs[3], h / cs[2]); fld.ox = (w - cs[3] * fld.sc) / 2; fld.oy = (h - cs[2] * fld.sc) / 2; fld.h = h;
     }
+    var rgs = splitRegions();
     half.forEach(function (hf, hp) {
-      hf.cx = 0; hf.cy = 0;
+      hf.cx = 0; hf.cy = 0; var hh = rgs[hp].h;
       if (G && G.local && !G.local.shared && mode === 'local') {
         // 세로 폰: 반쪽마다 경기장을 가운데선 쪽에 크게, 조작부는 바깥 끝
         var c = typeof G.local.crop === 'function' ? G.local.crop(hp) : G.local.crop; hf.cx = c[0]; hf.cy = c[1];
@@ -359,6 +363,8 @@
     var shx = appShake ? Math.sin(performance.now() * 0.09) * appShake * dpr : 0, shy = appShake ? Math.cos(performance.now() * 0.07) * appShake * 0.6 * dpr : 0;
     if (split && shared) {
       var rg2 = splitRegions();
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      if (G.local.bg) { ctx.fillStyle = G.local.bg; ctx.fillRect(0, 0, cv.width / dpr, cv.height / dpr); }
       ctx.setTransform(dpr, 0, 0, dpr, shx, shy);
       ctx.translate(fld.ox, fld.h - fld.oy); ctx.rotate(-Math.PI / 2); ctx.scale(fld.sc, fld.sc); ctx.translate(-fld.cx, -fld.cy);
       ctx.save(); ctx.beginPath(); ctx.rect(fld.cx, fld.cy, fld.cw, fld.ch); ctx.clip();
@@ -382,6 +388,7 @@
         ctx.setTransform(dpr, 0, 0, dpr, shx, shy);
         if (r.rot) { ctx.translate(r.x + r.w, r.y + r.h); ctx.rotate(Math.PI); } else ctx.translate(r.x, r.y);
         var hf2 = half[k];
+        if (G.local && G.local.bg) { ctx.fillStyle = typeof G.local.bg === 'function' ? G.local.bg(k) : G.local.bg; ctx.fillRect(0, 0, r.w, r.h); }
         ctx.translate(hf2.ox, hf2.oy); ctx.scale(hf2.sc, hf2.sc); ctx.translate(-hf2.cx, -hf2.cy);
         ctx.save(); ctx.beginPath(); ctx.rect(hf2.cx, hf2.cy, hf2.cw, hf2.ch); ctx.clip();
         G.render(ctx, s, views[k]);

@@ -1,7 +1,8 @@
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
 html,body{height:100%;background:#14182e;color:#fff;font-family:"Pretendard","Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic",sans-serif;overflow:hidden;overscroll-behavior:none;user-select:none;-webkit-user-select:none}
 button{font:inherit;color:inherit;border:0;cursor:pointer}
-#app{height:100%;position:relative}
+#app{height:100%;height:100dvh;position:relative}
+:root{--sat:env(safe-area-inset-top,0px);--sab:env(safe-area-inset-bottom,0px)}
 .screen{position:absolute;inset:0;display:none;overflow-y:auto}
 .screen.on{display:block}
 #home{background:radial-gradient(circle at 50% -10%,#3a2a6a 0,#14182e 60%);padding:max(18px,env(safe-area-inset-top)) 16px 30px}
@@ -58,6 +59,7 @@ button{font:inherit;color:inherit;border:0;cursor:pointer}
 .rotate p{font-size:18px;margin-top:10px}
 @media (orientation:portrait){#play.needland .rotate{display:flex}}
 @media (orientation:landscape){#play.needport .rotate{display:flex}}
+#play.needport .quit{top:50%;left:6px;transform:translateY(-50%);width:34px;height:34px;font-size:15px}
 .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#000c;padding:10px 16px;border-radius:12px;font-size:14px;opacity:0;transition:opacity .3s;pointer-events:none;z-index:40;max-width:90%;text-align:center}
 .toast.on{opacity:1}
 

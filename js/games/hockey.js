@@ -165,7 +165,7 @@
   GAMES.push({
     id: 'hockey', name: '에어하키', sub: '귤 퍽을 골문으로', color: '#ff8a1a',
     controls: 'drag', mirror: true, labels: {},
-    local: { shared: true, crop: [L - 100, T - 20, R - L + 200, B - T + 40] },
+    local: { bg: '#1d2b4f', shared: true, crop: [L - 100, T - 20, R - L + 200, B - T + 40] },
     help: '손가락으로 내 채를 끌어서 귤 퍽을 쳐요. 상대 골문에 7골 먼저 넣으면 이겨요.',
     create: create, step: step, render: render, ai: ai, result: result
   });

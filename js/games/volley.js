@@ -320,7 +320,7 @@
   GAMES.push({
     id: 'volley', name: '배구 대결', sub: '협재 해변에서 한 판', color: '#2bb3c9',
     controls: 'stick', mirror: true, labels: { a: '점프', b: '강타' },
-    local: { crop: [X0 - 6, 0, CW * K + 12, H] }, // 한 폰 둘이서: 세로 폰, 코트만 크게
+    local: { bg: '#e6c584', crop: [X0 - 6, 0, CW * K + 12, H] }, // 한 폰 둘이서: 세로 폰, 코트만 크게
     help: '좌우로 움직이고 점프(또는 위로 밀기)! 공은 몸에 맞은 자리에 따라 옆으로 튀어요. 공중에서 강타를 누르면 스파이크예요. 강타와 함께 앞·뒤로 밀면 멀리 세게, 아래로 밀면 내리꽂고, 위로 밀면 높이 띄워요. 땅에서 좌우로 밀며 강타를 누르면 몸을 날려 받는데, 그 뒤엔 잠깐 엎드려 있어요. 15점 먼저 내면 이겨요.',
     create: create, step: step, render: render, ai: ai, result: result
   });

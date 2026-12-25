@@ -23,17 +23,28 @@ var Input = (function () {
       if (regs) pl.side = 'all';
       var u = Math.min(cw, ch * 1.9) / 100; // 기준 단위
       var br = clamp(u * 5.2, 30, 52), bs = clamp(u * 4.2, 26, 44);
+      if (regs) { br = clamp(cw * 0.115, 36, 58); bs = clamp(cw * 0.095, 30, 48); } // 둘이서: 엄지로 누르기 좋게 크게
       var x0 = 0, x1 = cw;
       if (pl.side === 'left') x1 = cw / 2; if (pl.side === 'right') x0 = cw / 2;
       var mid = (x0 + x1) / 2, w = x1 - x0, solo = pl.side === 'all', R = pl.side === 'right';
       if (game.controls === 'stick') {
         var sz = solo ? { x0: 0, x1: cw * 0.5 } : (R ? { x0: x0 + w * 0.42, x1: x1 } : { x0: x0, x1: x0 + w * 0.58 });
-        layout.push({ pl: pl, type: 'stick', rad: clamp(Math.min(cw, ch) * 0.09, 34, 70), x0: sz.x0, x1: sz.x1, hx: solo ? cw * 0.14 : (R ? x1 - w * 0.22 : x0 + w * 0.22), hy: ch - clamp(ch * 0.24, 70, 130) });
+        layout.push({ pl: pl, type: 'stick', rad: regs ? clamp(cw * 0.12, 40, 64) : clamp(Math.min(cw, ch) * 0.09, 34, 70), x0: sz.x0, x1: sz.x1, hx: regs ? Math.max(cw * 0.15, clamp(cw * 0.12, 40, 64) + 14) : solo ? cw * 0.14 : (R ? x1 - w * 0.22 : x0 + w * 0.22), hy: regs ? ch - clamp(cw * 0.12, 40, 64) - 26 : ch - clamp(ch * 0.24, 70, 130) });
         var ax = solo ? cw - br * 1.6 : (R ? x0 + br * 1.5 : x1 - br * 1.5), ay = ch - br * 1.6;
         layout.push({ pl: pl, type: 'btn', key: 'a', x: ax, y: ay, r: br, label: game.labels.a });
         if (game.labels.b) layout.push({ pl: pl, type: 'btn', key: 'b', x: solo ? ax - br * 2.4 : ax, y: solo ? ay + br * 0.35 : ay - br * 2.3, r: bs, label: game.labels.b });
       } else if (game.controls === 'blocks') {
         // 십자 방향키: ◀ ▶ 옮기기, ▲ 회전, ▼ 누르는 동안 빨리 내리기 + 따로 뚝(한 번에 떨어뜨리기)
+        if (regs) {
+          // 둘이서(세로 폰 반쪽): 왼쪽 아래 ◀ ▼ ▶ 한 줄, 오른쪽 아래 ▲ 위에 뚝
+          var rr = clamp(cw * 0.085, 28, 40), yy = ch - rr * 1.25;
+          layout.push({ pl: pl, type: 'hold', key: 'L', x: rr * 1.2, y: yy, r: rr, label: '◀' });
+          layout.push({ pl: pl, type: 'hold', key: 'D', x: rr * 3.45, y: yy, r: rr, label: '▼' });
+          layout.push({ pl: pl, type: 'hold', key: 'R', x: rr * 5.7, y: yy, r: rr, label: '▶' });
+          layout.push({ pl: pl, type: 'btn', key: 'b', x: cw - rr * 1.25, y: yy, r: rr * 1.05, label: '뚝' });
+          layout.push({ pl: pl, type: 'btn', key: 'a', x: cw - rr * 1.25, y: yy - rr * 2.4, r: rr * 1.05, label: '▲' });
+          return;
+        }
         var r = solo ? br * 0.9 : bs * 0.92, g2 = r * 2.15;
         var cx = solo ? r * 1.25 + g2 : (R ? x1 - r * 1.2 - g2 : x0 + r * 1.2 + g2), cy = ch - r * 1.15 - g2;
         layout.push({ pl: pl, type: 'hold', key: 'L', x: cx - g2, y: cy, r: r, label: '◀' });
