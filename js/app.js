@@ -221,7 +221,7 @@
   }
   function aiInput() {
     aiQ.push(G.ai(s, 1, aiMem));
-    var d = LV[level].delay;
+    var d = G.aiNoDelay ? 0 : LV[level].delay;
     return aiQ.length > d ? aiQ.shift() : aiQ[0];
   }
   function playEv(st) { if (st.ev && st.ev.length) { st.ev.forEach(function (e) { SFX.play(e); }); st.ev = []; } }

@@ -112,7 +112,7 @@
       ev(s, 'drop'); lockPiece(s, p); return;
     }
     var lvl = Math.floor(s.t / 30), interval = Math.max(0.07, 0.8 * Math.pow(0.8, lvl));
-    if (inp.dy > 0.5) interval = Math.min(interval, 0.035);
+    if (inp.dy > 0.5) interval = Math.min(interval, 0.04);
     var canFall = fits(b, b.cur.t, b.cur.r, b.cur.x, b.cur.y + 1);
     if (canFall) {
       b.lock = 0;
@@ -209,11 +209,12 @@
     for (var i = 0; i < BW - 1; i++) bump += Math.abs(heights[i] - heights[i + 1]);
     return { agg: agg, holes: holes, bump: bump, max: Math.max.apply(null, heights) };
   }
-  function plan(b) {
-    var best = null, c = b.cur;
+  // 놓을 수 있는 자리 모두 점수 매기기 (좋은 순)
+  function plans(b) {
+    var out = [], c = b.cur;
     for (var r = 0; r < 4; r++) {
+      if (c.t === 3 && r) break;
       for (var x = -2; x < BW; x++) {
-        if (!fits(b, c.t, r, x, c.y < 0 ? 0 : c.y) && !fits(b, c.t, r, x, c.y)) continue;
         var y = c.y; if (!fits(b, c.t, r, x, y)) continue;
         while (fits(b, c.t, r, x, y + 1)) y++;
         var g = b.grid.slice();
@@ -221,33 +222,53 @@
         var lines = 0;
         for (var yy = BH - 1; yy >= 0; yy--) { var f = true; for (var xx = 0; xx < BW; xx++) if (!g[yy * BW + xx]) { f = false; break; } if (f) { g.splice(yy * BW, BW); g.unshift.apply(g, new Array(BW).fill(0)); lines++; yy++; } }
         var e = evalGrid(g);
-        var sc = -0.51 * e.agg + 0.76 * lines * (lines >= 2 ? 1.4 : 1) - 0.36 * e.holes * 2 - 0.18 * e.bump - (e.max > 14 ? 3 : 0);
-        if (!best || sc > best.sc) best = { sc: sc, r: r, x: x };
+        var sc = -0.51 * e.agg + 0.76 * lines * (lines >= 2 ? 1.4 : 1) - 0.72 * e.holes - 0.18 * e.bump - (e.max > 14 ? 3 : 0);
+        out.push({ sc: sc, r: r, x: x });
       }
     }
-    return best;
+    out.sort(function (p1, p2) { return p2.sc - p1.sc; });
+    return out;
+  }
+  // 단계별 컴퓨터: 생각하는 시간, 한 칸씩 옮기는 빠르기, 실수(덜 좋은 자리 고르기)
+  function prof(lvl) {
+    if (lvl < 0.85) return { think: 0.34, tap: 0.1, rot: 0.15, drop: 0.25, miss: 0.15, pool: 3, slip: 0.03 };
+    if (lvl < 1.15) return { think: 0.24, tap: 0.075, rot: 0.11, drop: 0.15, miss: 0.07, pool: 3, slip: 0.01 };
+    return { think: 0.21, tap: 0.065, rot: 0.09, drop: 0.11, miss: 0.03, pool: 3, slip: 0 };
   }
   function ai(s, p, mem) {
     var b = s.b[p], inp = emptyInput();
     mem.an = mem.an || 0; mem.bn = mem.bn || 0; inp.an = mem.an; inp.bn = mem.bn;
     if (b.dead || s.start > 0 || !b.cur) return inp;
-    var lvl = mem.lvl || 1;
-    if (mem.id !== b.count) { mem.id = b.count; mem.target = plan(b); mem.wait = 0.25 / lvl; mem.cd = 0; }
+    var pf = mem.pf || prof(mem.lvl || 1);
+    if (mem.id !== b.count) {
+      mem.id = b.count; mem.cd = 0; mem.tapOff = false; mem.ready = false;
+      var all = plans(b), rs = { seed: (s.seed * 31 + b.count * 977 + p * 13) | 0 };
+      var pick = all[0];
+      if (all.length > 1 && rnd(rs) < pf.miss) pick = all[1 + Math.floor(rnd(rs) * Math.min(pf.pool, all.length - 1))];
+      // 가끔 한 칸 빗나가게 놓기
+      if (pick && rnd(rs) < pf.slip) { var alt = all.filter(function (q) { return q.r === pick.r && Math.abs(q.x - pick.x) === 1; })[0]; if (alt) pick = alt; }
+      var spd = Math.min(1, Math.max(0.4, 0.8 * Math.pow(0.8, Math.floor(s.t / 30)) / 0.5));
+      mem.target = pick; mem.wait = pf.think * spd * (0.8 + rnd(rs) * 0.5); mem.spd = spd;
+    }
     if (!mem.target) return inp;
     mem.wait -= DT; mem.cd -= DT;
     if (mem.wait > 0) return inp;
     var c = b.cur;
-    if (c.r !== mem.target.r) { if (mem.cd <= 0) { mem.an++; mem.cd = 0.1 / lvl; } }
-    else if (c.x !== mem.target.x) { inp.dx = sign(mem.target.x - c.x); }
-    else if (mem.cd <= 0) { mem.bn++; mem.cd = 0.3; }
+    if (mem.cd > 0) return inp;
+    if (c.r !== mem.target.r) { mem.an++; mem.cd = pf.rot; }
+    else if (c.x !== mem.target.x) {
+      // 한 칸씩 톡톡 (누름과 뗌을 번갈아)
+      if (mem.tapOff) { mem.tapOff = false; }
+      else { inp.dx = sign(mem.target.x - c.x); mem.tapOff = true; mem.cd = pf.tap * (mem.spd || 1); }
+    } else if (!mem.ready) { mem.ready = true; mem.cd = pf.drop; } else { mem.bn++; mem.cd = 1; }
     inp.an = mem.an; inp.bn = mem.bn;
     return inp;
   }
 
   GAMES.push({
     id: 'blocks', name: '블록 대전', sub: '줄 지우고 방해 줄 보내기', color: '#9b6bff',
-    controls: 'blocks', mirror: false, swap: true, labels: { a: '회전', b: '▼' },
-    help: '◀ ▶로 옮기고 회전 버튼으로 돌려요. ▼를 누르면 한 번에 떨어져요. 두 줄 이상 한꺼번에 지우면 상대 판 아래에서 방해 줄이 올라가요. 먼저 꼭대기까지 차면 져요.',
+    controls: 'blocks', mirror: false, swap: true, aiNoDelay: true, labels: { a: '▲', b: '뚝' },
+    help: '◀ ▶로 옮기고 ▲로 돌려요. ▼를 누르고 있으면 빨리 내려오고, 뚝을 누르면 한 번에 떨어져요. 두 줄을 한꺼번에 지우면 1줄, 세 줄은 2줄, 네 줄은 4줄을 상대에게 보내고, 연달아 지우면 더 보내요. 받을 줄이 쌓였을 때 줄을 지우면 먼저 막아요. 먼저 꼭대기까지 차면 져요.',
     create: create, step: step, render: render, ai: ai, result: result
   });
 })();

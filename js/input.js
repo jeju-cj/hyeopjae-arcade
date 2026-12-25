@@ -24,14 +24,15 @@ var Input = (function () {
         layout.push({ pl: pl, type: 'btn', key: 'a', x: ax, y: ay, r: br, label: game.labels.a });
         if (game.labels.b) layout.push({ pl: pl, type: 'btn', key: 'b', x: solo ? ax - br * 2.4 : ax, y: solo ? ay + br * 0.35 : ay - br * 2.3, r: bs, label: game.labels.b });
       } else if (game.controls === 'blocks') {
-        // ◀ ▶ 옮기기, ▼ 한 번에 떨어뜨리기, 회전
-        var r = solo ? br * 0.95 : bs, g2 = r * 2.25;
-        var lx = solo ? r * 1.4 : (R ? x1 - r * 1.3 - g2 : x0 + r * 1.3), ly = ch - r * 1.4;
-        layout.push({ pl: pl, type: 'hold', key: 'L', x: lx, y: ly, r: r, label: '◀' });
-        layout.push({ pl: pl, type: 'hold', key: 'R', x: lx + g2, y: ly, r: r, label: '▶' });
-        layout.push({ pl: pl, type: 'btn', key: 'b', x: lx + g2 / 2, y: ly - g2 * 0.95, r: r * 0.9, label: '▼' });
-        if (solo) layout.push({ pl: pl, type: 'btn', key: 'a', x: cw - r * 1.6, y: ly - r * 0.3, r: r * 1.2, label: '회전' });
-        else layout.push({ pl: pl, type: 'btn', key: 'a', x: lx + g2 / 2, y: ly - g2 * 2.05, r: r, label: '회전' });
+        // 십자 방향키: ◀ ▶ 옮기기, ▲ 회전, ▼ 누르는 동안 빨리 내리기 + 따로 뚝(한 번에 떨어뜨리기)
+        var r = solo ? br * 0.9 : bs * 0.92, g2 = r * 2.15;
+        var cx = solo ? r * 1.25 + g2 : (R ? x1 - r * 1.2 - g2 : x0 + r * 1.2 + g2), cy = ch - r * 1.15 - g2;
+        layout.push({ pl: pl, type: 'hold', key: 'L', x: cx - g2, y: cy, r: r, label: '◀' });
+        layout.push({ pl: pl, type: 'hold', key: 'R', x: cx + g2, y: cy, r: r, label: '▶' });
+        layout.push({ pl: pl, type: 'hold', key: 'D', x: cx, y: cy + g2, r: r, label: '▼' });
+        layout.push({ pl: pl, type: 'btn', key: 'a', x: cx, y: cy - g2, r: r, label: '▲' });
+        if (solo) layout.push({ pl: pl, type: 'btn', key: 'b', x: cw - r * 1.6, y: ch - r * 1.9, r: r * 1.2, label: '뚝' });
+        else layout.push({ pl: pl, type: 'btn', key: 'b', x: R ? cx - g2 * 2.2 : cx + g2 * 2.2, y: cy + g2 * 0.5, r: r, label: '뚝' });
       } else if (game.controls === 'drag') {
         layout.push({ pl: pl, type: 'drag', x0: x0, x1: x1 });
         if (game.labels.b) layout.push({ pl: pl, type: 'btn', key: 'b', x: R || solo ? x1 - bs * 1.5 : x0 + bs * 1.5, y: ch - bs * 1.5, r: bs, label: game.labels.b });
@@ -87,9 +88,9 @@ var Input = (function () {
     else if (c.type === 'hold') applyHold(c.pl);
   }
   function applyHold(pl) {
-    var L = false, R = false;
-    Object.keys(ptrs).forEach(function (k) { var pt = ptrs[k]; if (pt.c.pl === pl && pt.c.type === 'hold') { if (pt.c.key === 'L') L = true; if (pt.c.key === 'R') R = true; } });
-    pl.inp.dx = (R ? 1 : 0) - (L ? 1 : 0); pl.inp.dy = 0;
+    var L = false, R = false, D = false;
+    Object.keys(ptrs).forEach(function (k) { var pt = ptrs[k]; if (pt.c.pl === pl && pt.c.type === 'hold') { if (pt.c.key === 'L') L = true; if (pt.c.key === 'R') R = true; if (pt.c.key === 'D') D = true; } });
+    pl.inp.dx = (R ? 1 : 0) - (L ? 1 : 0); pl.inp.dy = D ? 1 : 0;
   }
   function setDrag(pl, x, y) {
     var w = toWorld(x, y);
@@ -114,8 +115,7 @@ var Input = (function () {
         pl.inp.dx = (keys[m.right] ? 1 : 0) - (keys[m.left] ? 1 : 0);
         pl.inp.dy = (keys[m.down] ? 1 : 0) - (keys[m.up] ? 1 : 0);
         if (game && game.controls === 'blocks' && e.code === m.up && isDown && !was) { pl.inp.an++; }
-        if (game && game.controls === 'blocks' && e.code === m.down && isDown && !was) { pl.inp.bn++; }
-        if (game && game.controls === 'blocks') pl.inp.dy = 0;
+        if (game && game.controls === 'blocks') pl.inp.dy = keys[m.down] ? 1 : 0;
         if (game && game.controls === 'drag') {
           pl.inp.tp = false;
         }
@@ -146,7 +146,7 @@ var Input = (function () {
         ctx.strokeStyle = 'rgba(16,20,44,0.35)'; ctx.stroke();
         if (players.length > 1) txt(ctx, CHAR[c.pl.p].name, bx, by - rad - 12, 12, CHAR[c.pl.p].light);
       } else if (c.type === 'btn' || c.type === 'hold') {
-        var on = c.type === 'btn' ? inp[c.key] : (c.key === 'L' ? inp.dx < 0 : inp.dx > 0);
+        var on = c.type === 'btn' ? inp[c.key] : (c.key === 'L' ? inp.dx < 0 : c.key === 'D' ? inp.dy > 0 : inp.dx > 0);
         ctx.fillStyle = on ? 'rgba(255,190,60,0.7)' : 'rgba(16,20,44,0.38)';
         ctx.beginPath(); ctx.arc(c.x, c.y, c.r, 0, 7); ctx.fill();
         ctx.strokeStyle = players.length > 1 ? CHAR[c.pl.p].color : 'rgba(255,255,255,0.6)'; ctx.lineWidth = 2.5; ctx.stroke();
