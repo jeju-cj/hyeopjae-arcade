@@ -189,7 +189,7 @@
   function prepareMatch(seed, chars) {
     var pr = chars || pairFor(myChar, opChar);
     setChars(pr[0], pr[1]);
-    s = G.create(seed); frameNo = 0; seq = 0; hist = []; lastSeq = 0; remoteInp = emptyInput(); hostInp = emptyInput();
+    s = G.create(seed, { local: mode === 'local' }); frameNo = 0; seq = 0; hist = []; lastSeq = 0; remoteInp = emptyInput(); hostInp = emptyInput();
     myAgain = false; peerAgain = false; gotSnap = false;
     aiMem = { lvl: LV[level].lvl }; aiQ = [];
     var online = mode === 'host' || mode === 'guest';

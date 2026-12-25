@@ -94,7 +94,7 @@ var Input = (function () {
   function setDrag(pl, x, y) {
     var w = toWorld(x, y);
     // 손가락 바로 아래보다 조금 위에 채가 오게
-    pl.inp.tp = true; pl.inp.tx = w.x; pl.inp.ty = w.y - 30;
+    pl.inp.tp = true; pl.inp.tx = w.x; pl.inp.ty = w.y - (game.dragOffset != null ? game.dragOffset : 30);
   }
   // 키보드
   var KM = [
