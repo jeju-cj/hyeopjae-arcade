@@ -1,18 +1,19 @@
 'use strict';
 // 10. 귤 레이싱 — 화면을 나눠 같은 길을 달리며 피하고, 아이템으로 앞질러요
 (function () {
-  var VW = 470, RW = 300, LEN = 32000, VMAX = 620, VBOOST = 980, VGRASS = 300, CARW = 30, CARH = 52;
+  var VW = 470, RW = 340, LEN = 24000, VMAX = 430, VBOOST = 660, VGRASS = 230, CARW = 32, CARH = 54, CARY = 470;
   var VX = [0, W - VW];
   function course(s) {
     var ob = [], it = [];
-    for (var y = 900; y < LEN - 400; y += 160 + rnd(s) * 220) {
-      var r = rnd(s), x = (rnd(s) * 2 - 1) * 0.8;
+    var LN = [-0.667, 0, 0.667];
+    for (var y = 1100; y < LEN - 500; y += 300 + rnd(s) * 220) {
+      var r = rnd(s), x = LN[Math.floor(rnd(s) * 3)] + (rnd(s) - 0.5) * 0.2;
       if (r < 0.35) ob.push({ y: y, x: x, k: 'cone' });
       else if (r < 0.55) ob.push({ y: y, x: x, k: 'rock' });
-      else if (r < 0.75) ob.push({ y: y, x: x, k: 'car', v: 260 + rnd(s) * 120, hue: Math.floor(rnd(s) * 360) });
-      else if (r < 0.85) { ob.push({ y: y, x: -0.55, k: 'cone' }); ob.push({ y: y, x: 0.55, k: 'cone' }); }
+      else if (r < 0.75) ob.push({ y: y, x: x, k: 'car', v: 120 + rnd(s) * 90, hue: Math.floor(rnd(s) * 360) });
+      else if (r < 0.85) { var gap = Math.floor(rnd(s) * 3); LN.forEach(function (lx, li) { if (li !== gap) ob.push({ y: y, x: lx, k: 'cone' }); }); }
       else ob.push({ y: y, x: x, k: 'puddle' });
-      if (rnd(s) < 0.45) it.push({ y: y + 90, x: (rnd(s) * 2 - 1) * 0.75, k: rnd(s) < 0.4 ? 'box' : 'coin' });
+      if (rnd(s) < 0.5) it.push({ y: y + 150, x: LN[Math.floor(rnd(s) * 3)], k: rnd(s) < 0.4 ? 'box' : 'coin' });
     }
     return { ob: ob, it: it };
   }
@@ -37,10 +38,10 @@
       else {
         var st = Math.abs(i.dx) > 0.15 ? i.dx : 0;
         o.steer = lerp(o.steer, st, 0.25);
-        o.x += o.steer * 1.9 * DT * (0.6 + o.v / VMAX * 0.6);
+        o.x += o.steer * 2.6 * DT;
         var grass = Math.abs(o.x) > 1;
         var target = o.boost > 0 ? VBOOST : grass ? VGRASS : VMAX;
-        o.v += (o.v < target ? 520 : -900) * DT; if (Math.abs(o.v - target) < 10) o.v = target;
+        o.v += (o.v < target ? 380 : -700) * DT; if (Math.abs(o.v - target) < 10) o.v = target;
         o.roll = 0;
       }
       o.x = clamp(o.x, -1.35, 1.35);
@@ -59,8 +60,8 @@
         o.spin = what === 'puddle' || what === 'peel' ? 0.7 : 0.9; o.inv = 1.4; o.boost = 0; ev(s, 'lose');
       };
       s.ob.forEach(function (ob, k) {
-        var dy = obY(ob, s) - o.y, w = ob.k === 'car' ? 0.17 : ob.k === 'puddle' ? 0.2 : 0.13, h = ob.k === 'car' ? 46 : 26;
-        if (Math.abs(dy) < h && Math.abs(ob.x - o.x) < w + hitR * 0.5) crash(ob.k);
+        var dy = obY(ob, s) - o.y, w = ob.k === 'car' ? 0.17 : ob.k === 'puddle' ? 0.2 : 0.14, h = ob.k === 'car' ? 46 : 28;
+        if (Math.abs(dy) < h && Math.abs(ob.x - o.x) < w + hitR * 0.4) crash(ob.k);
         void k;
       });
       for (var q = o.peels.length - 1; q >= 0; q--) { var pe = o.peels[q]; if (Math.abs(pe.y - o.y) < 22 && Math.abs(pe.x - o.x) < 0.17) { crash('peel'); o.peels.splice(q, 1); } else if (pe.y < o.y - 300) o.peels.splice(q, 1); }
@@ -98,7 +99,7 @@
     if (o.boost > 0) { for (var f = 0; f < 3; f++) { ctx.fillStyle = 'rgba(255,' + (150 + f * 40) + ',40,' + (0.8 - f * 0.25) + ')'; ctx.beginPath(); ctx.ellipse(x, y + CARH / 2 + 8 + f * 9 + Math.random() * 4, 7 - f * 1.5, 10 - f * 2, 0, 0, 7); ctx.fill(); } }
   }
   function drawView(ctx, s, p, view) {
-    var vx = VX[p], o = s.pl[p], cx = vx + VW / 2, carY = 400, camY = o.y;
+    var vx = VX[p], o = s.pl[p], cx = vx + VW / 2, carY = CARY, camY = o.y;
     ctx.save(); ctx.beginPath(); ctx.rect(vx, 0, VW, H); ctx.clip();
     // 풀밭·돌담·귤나무
     ctx.fillStyle = '#6dbb4f'; ctx.fillRect(vx, 0, VW, H);
@@ -130,25 +131,49 @@
       else { ctx.fillStyle = 'hsl(' + ((s.t * 120 + k * 40) % 360) + ',80%,60%)'; rrect(ctx, x - 15, y - 15 + b, 30, 30, 8); ctx.fill(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 2.5; ctx.stroke(); txt(ctx, '?', x, y + b + 1, 18, '#fff'); }
     });
     // 장애물
+    var warn = [];
     s.ob.forEach(function (ob) {
-      var y = sy(obY(ob, s)); if (y < -60 || y > H + 60) return; var x = sx(ob.x);
-      if (ob.k === 'cone') { ctx.fillStyle = 'rgba(0,0,0,0.2)'; ctx.beginPath(); ctx.ellipse(x + 3, y + 10, 13, 6, 0, 0, 7); ctx.fill(); ctx.fillStyle = '#ff7a1a'; ctx.beginPath(); ctx.moveTo(x, y - 16); ctx.lineTo(x + 12, y + 10); ctx.lineTo(x - 12, y + 10); ctx.fill(); ctx.fillStyle = '#fff'; ctx.fillRect(x - 7, y - 2, 14, 4); }
-      else if (ob.k === 'rock') { ctx.fillStyle = '#3b3f46'; ctx.beginPath(); ctx.ellipse(x, y, 20, 15, 0.3, 0, 7); ctx.fill(); ctx.fillStyle = '#545a63'; ctx.beginPath(); ctx.ellipse(x - 4, y - 4, 10, 7, 0, 0, 7); ctx.fill(); ctx.fillStyle = 'rgba(20,20,25,0.5)'; ctx.beginPath(); ctx.arc(x + 6, y + 3, 2, 0, 7); ctx.arc(x - 6, y + 4, 2, 0, 7); ctx.fill(); }
-      else if (ob.k === 'puddle') { ctx.fillStyle = 'rgba(70,130,200,0.6)'; ctx.beginPath(); ctx.ellipse(x, y, 30, 16, 0, 0, 7); ctx.fill(); ctx.strokeStyle = 'rgba(255,255,255,0.5)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(x - 6, y - 3, 12, 5, 0, 0, 7); ctx.stroke(); }
-      else { ctx.save(); ctx.translate(x, y); ctx.fillStyle = 'rgba(0,0,0,0.25)'; rrect(ctx, -13, -22, 30, 50, 9); ctx.fill(); ctx.fillStyle = 'hsl(' + ob.hue + ',55%,55%)'; rrect(ctx, -16, -26, 32, 52, 9); ctx.fill(); ctx.fillStyle = 'rgba(30,40,60,0.6)'; rrect(ctx, -11, -18, 22, 9, 3); ctx.fill(); rrect(ctx, -11, 10, 22, 8, 3); ctx.fill(); ctx.fillStyle = '#ff4040'; ctx.fillRect(-13, 22, 6, 3); ctx.fillRect(7, 22, 6, 3); ctx.restore(); }
+      var y = sy(obY(ob, s)), x = sx(ob.x);
+      // 화면 위쪽 바로 너머에 있는 장애물은 미리 경고
+      if (y < 20 && y > -420) { warn.push(x); return; }
+      if (y < -70 || y > H + 70) return;
+      ctx.lineJoin = 'round';
+      if (ob.k === 'cone') {
+        ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.beginPath(); ctx.ellipse(x + 4, y + 16, 22, 9, 0, 0, 7); ctx.fill();
+        ctx.fillStyle = '#ff6a00'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.moveTo(x, y - 26); ctx.lineTo(x + 20, y + 14); ctx.lineTo(x - 20, y + 14); ctx.closePath(); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#fff'; ctx.fillRect(x - 11, y - 4, 22, 6); ctx.fillStyle = '#222'; rrect(ctx, x - 24, y + 12, 48, 7, 3); ctx.fill();
+      } else if (ob.k === 'rock') {
+        ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.beginPath(); ctx.ellipse(x + 4, y + 10, 28, 14, 0, 0, 7); ctx.fill();
+        ctx.fillStyle = '#c9a26b'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.ellipse(x, y, 28, 21, 0.2, 0, 7); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#a67c48'; ctx.beginPath(); ctx.ellipse(x + 6, y + 5, 14, 9, 0, 0, 7); ctx.fill();
+        ctx.fillStyle = '#e3c48f'; ctx.beginPath(); ctx.ellipse(x - 8, y - 7, 9, 6, 0, 0, 7); ctx.fill();
+      } else if (ob.k === 'puddle') {
+        ctx.fillStyle = 'rgba(40,140,255,0.85)'; ctx.strokeStyle = '#bfe4ff'; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.ellipse(x, y, 36, 20, 0, 0, 7); ctx.fill(); ctx.stroke();
+        ctx.strokeStyle = 'rgba(255,255,255,0.7)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(x - 8, y - 4, 14, 6, 0, 0, 7); ctx.stroke();
+      } else {
+        ctx.save(); ctx.translate(x, y);
+        ctx.fillStyle = 'rgba(0,0,0,0.35)'; rrect(ctx, -14, -22, 34, 54, 10); ctx.fill();
+        ctx.fillStyle = 'hsl(' + ob.hue + ',85%,55%)'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 3; rrect(ctx, -18, -28, 36, 56, 10); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = 'rgba(20,30,50,0.75)'; rrect(ctx, -12, -20, 24, 10, 3); ctx.fill(); rrect(ctx, -12, 10, 24, 9, 3); ctx.fill();
+        ctx.fillStyle = '#ff2020'; ctx.fillRect(-15, 24, 7, 4); ctx.fillRect(8, 24, 7, 4);
+        ctx.restore();
+      }
     });
-    o.peels.forEach(function (pe) { var y = sy(pe.y); if (y < -30 || y > H + 30) return; var x = sx(pe.x); ctx.fillStyle = '#ff9a1f'; for (var a = 0; a < 4; a++) { ctx.save(); ctx.translate(x, y); ctx.rotate(a * 1.57 + 0.4); ctx.beginPath(); ctx.ellipse(10, 0, 11, 6, 0, 0, 7); ctx.fill(); ctx.restore(); } ctx.fillStyle = '#ffd08a'; ctx.beginPath(); ctx.arc(x, y, 5, 0, 7); ctx.fill(); });
+    o.peels.forEach(function (pe) { var y = sy(pe.y); if (y < -30 || y > H + 30) return; var x = sx(pe.x); ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.beginPath(); ctx.arc(x + 3, y + 5, 20, 0, 7); ctx.fill(); ctx.fillStyle = '#ff9a1f'; for (var a = 0; a < 4; a++) { ctx.save(); ctx.translate(x, y); ctx.rotate(a * 1.57 + 0.4); ctx.beginPath(); ctx.ellipse(10, 0, 11, 6, 0, 0, 7); ctx.fill(); ctx.restore(); } ctx.fillStyle = '#ffd08a'; ctx.beginPath(); ctx.arc(x, y, 5, 0, 7); ctx.fill(); });
     // 상대 차 (같은 길 위 유령)
     var op = s.pl[1 - p], oy = sy(op.y);
     if (oy > -60 && oy < H + 60) { ctx.globalAlpha = 0.35; car(ctx, 1 - p, sx(op.x), oy, op, s); ctx.globalAlpha = 1; }
     car(ctx, p, sx(o.x), carY, o, s);
     // 속도 줄
-    if (o.boost > 0 || o.v > VMAX * 0.95) { ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.lineWidth = 2; for (var l = 0; l < 6; l++) { var lx = vx + 30 + ((l * 79 + Math.floor(s.t * 30) * 13) % (VW - 60)), ly = (l * 97 + s.t * 900) % H; ctx.beginPath(); ctx.moveTo(lx, ly); ctx.lineTo(lx, ly + 40); ctx.stroke(); } }
+    if (o.boost > 0) { ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.lineWidth = 2; for (var l = 0; l < 6; l++) { var lx = vx + 30 + ((l * 79 + Math.floor(s.t * 30) * 13) % (VW - 60)), ly = (l * 97 + s.t * 900) % H; ctx.beginPath(); ctx.moveTo(lx, ly); ctx.lineTo(lx, ly + 40); ctx.stroke(); } }
     // 정보
     ctx.fillStyle = 'rgba(15,20,40,0.6)'; rrect(ctx, vx + 10, 10, 150, 64, 12); ctx.fill();
     drawChar(ctx, p, vx + 32, 34, 14, { noShadow: true });
     txt(ctx, CHAR[p].name + (view.me === p ? ' (나)' : ''), vx + 52, 32, 14, CHAR[p].light, 'left');
-    txt(ctx, Math.round(o.v / 4) + ' km/h · 코인 ' + o.coins, vx + 20, 58, 12, '#fff', 'left', false);
+    txt(ctx, Math.round(o.v / 3) + ' km/h · 코인 ' + o.coins, vx + 20, 58, 12, '#fff', 'left', false);
     ctx.fillStyle = 'rgba(15,20,40,0.6)'; rrect(ctx, vx + VW - 74, 10, 64, 64, 14); ctx.fill();
     if (o.item) {
       var ix = vx + VW - 42, iy = 42;
@@ -157,6 +182,7 @@
       else { ctx.fillStyle = '#ff9a1f'; for (var a2 = 0; a2 < 4; a2++) { ctx.save(); ctx.translate(ix, iy); ctx.rotate(a2 * 1.57); ctx.beginPath(); ctx.ellipse(9, 0, 9, 5, 0, 0, 7); ctx.fill(); ctx.restore(); } }
       txt(ctx, o.item === 'boost' ? '부스터' : o.item === 'shield' ? '방패' : '귤껍질', ix, 84, 11, '#fff');
     } else txt(ctx, '아이템', vx + VW - 42, 42, 11, 'rgba(255,255,255,0.4)', 'center', false);
+    warn.forEach(function (x) { var a = 0.5 + 0.5 * Math.sin(s.t * 12); ctx.fillStyle = 'rgba(255,50,50,' + (0.6 + a * 0.4) + ')'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x, 84); ctx.lineTo(x - 15, 110); ctx.lineTo(x + 15, 110); ctx.closePath(); ctx.fill(); ctx.stroke(); txt(ctx, '!', x, 101, 15, '#fff'); });
     if (o.msgT > 0) { ctx.globalAlpha = Math.min(1, o.msgT * 3); txtOutline(ctx, o.msg, cx, 140, 22, '#ffe08a'); ctx.globalAlpha = 1; }
     if (o.fin) txtOutline(ctx, (s.over === p ? '1등!' : '도착!'), cx, 200, 40, '#ffd24a');
     ctx.restore();
@@ -180,10 +206,10 @@
     mem.an = mem.an || 0; inp.an = mem.an;
     if (s.start > 0 || o.fin) return inp;
     var lvl = mem.lvl || 1;
-    var lanes = [-0.66, -0.33, 0, 0.33, 0.66], best = 0, bs = -1e9;
+    var lanes = [-0.667, -0.33, 0, 0.33, 0.667], best = 0, bs = -1e9;
     lanes.forEach(function (lx) {
       var sc = -Math.abs(lx - o.x) * 40 - Math.abs(lx) * 10;
-      s.ob.forEach(function (ob) { var dy = obY(ob, s) - o.y; if (dy > -30 && dy < 380 * lvl) { var dd = Math.abs(ob.x - lx); if (dd < 0.3) sc -= (0.3 - dd) * 3000 * (1 - dy / 600); } });
+      s.ob.forEach(function (ob) { var dy = obY(ob, s) - o.y; if (dy > -30 && dy < 470 * lvl) { var dd = Math.abs(ob.x - lx); if (dd < 0.3) sc -= (0.3 - dd) * 3000 * (1 - dy / 600); } });
       o.peels.forEach(function (pe) { var dy = pe.y - o.y; if (dy > -20 && dy < 380) { var dd = Math.abs(pe.x - lx); if (dd < 0.3) sc -= (0.3 - dd) * 3000; } });
       s.it.forEach(function (it, k) { if (o.got[k]) return; var dy = it.y - o.y; if (dy > 0 && dy < 300 && Math.abs(it.x - lx) < 0.2) sc += it.k === 'box' && !o.item ? 260 : 90; });
       if (sc > bs) { bs = sc; best = lx; }
@@ -201,7 +227,7 @@
   GAMES.push({
     id: 'race', name: '귤 레이싱', sub: '피하고 먹고 먼저 도착', color: '#e8433a',
     controls: 'stick', mirror: false, labels: { a: '아이템', b: '' },
-    help: '차는 저절로 달려요. 좌우로 움직여 콘·돌·차·물웅덩이를 피하고, ?상자를 먹으면 아이템이 생겨요. 부스터는 빨리, 방패는 한 번 막아 주고, 귤껍질은 상대 길 앞에 떨어져요. 먼저 도착하면 이겨요.',
+    help: '차는 저절로 달려요. 위쪽에 빨간 ! 가 깜빡이면 그 줄에 장애물이 와요. 좌우로 움직여 콘·돌·차·물웅덩이를 피하고, ?상자를 먹으면 아이템이 생겨요. 부스터는 빨리, 방패는 한 번 막아 주고, 귤껍질은 상대 길 앞에 떨어져요. 먼저 도착하면 이겨요.',
     create: create, step: step, render: render, ai: ai, result: result
   });
 })();
