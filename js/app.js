@@ -8,7 +8,20 @@
   // 온라인
   var remoteInp = emptyInput(), lastSeq = 0, seq = 0, hist = [], hostInp = emptyInput(), waitingReady = false, gotSnap = false;
   var myAgain = false, peerAgain = false, pingT = 0, lat = 0, inRoom = false;
-  var LV = [{ lvl: 0.7, delay: 14 }, { lvl: 1, delay: 6 }, { lvl: 1.3, delay: 1 }];
+  var myChar = +(localStorage.getItem('hj-char') || 0), opChar = +(localStorage.getItem('hj-op') || 1), peerChar = 1;
+  function buildPicks(boxId, sel, onPick) {
+    var box = $(boxId); box.innerHTML = '';
+    CHARS.forEach(function (c, i) {
+      var b = document.createElement('button'); if (i === sel) b.classList.add('sel');
+      var cv2 = document.createElement('canvas'); cv2.width = 124; cv2.height = 124; b.appendChild(cv2);
+      b.insertAdjacentHTML('beforeend', '<span>' + c.name + '</span>');
+      var x = cv2.getContext('2d'); drawChar(x, 0, 62, 66, 40, { char: i, noShadow: true });
+      b.onclick = function () { box.querySelectorAll('button').forEach(function (q) { q.classList.remove('sel'); }); b.classList.add('sel'); onPick(i); SFX.init(); SFX.play('item'); };
+      box.appendChild(b);
+    });
+  }
+  function pairFor(a, b) { if (a === b) b = (b + 1) % CHARS.length; return [a, b]; }
+  var LV = [{ lvl: 0.7, delay: 10 }, { lvl: 1, delay: 3 }, { lvl: 1.3, delay: 0 }];
 
   function show(id) { ['home', 'room', 'play'].forEach(function (k) { $(k).classList.toggle('on', k === id); }); }
   function modal(id, on) { $(id).classList.toggle('on', on); }
@@ -108,8 +121,9 @@
     if (!Net.connected || !G) return;
     var seed = (Math.random() * 1e9) | 0;
     waitingReady = true; $('roomStatus').textContent = '시작하는 중…';
-    Net.send({ t: 'start', g: G.id, seed: seed });
-    prepareMatch(seed);
+    var pr = pairFor(myChar, peerChar);
+    Net.send({ t: 'start', g: G.id, seed: seed, ch: pr });
+    prepareMatch(seed, pr);
   };
   $('roomBack').onclick = function () { leaveOnline(); };
   function leaveOnline(msg) {
@@ -122,7 +136,7 @@
   Net.on('open', function (code) { $('roomCode').textContent = code; $('roomStatus').textContent = '친구를 기다리는 중…'; });
   Net.on('connect', function () {
     if (mode === 'host') { hostRoomView(); Net.send({ t: 'hi', g: G ? G.id : null }); SFX.play('score'); }
-    else { modal('joinModal', false); guestRoomView(); SFX.play('score'); }
+    else { modal('joinModal', false); guestRoomView(); Net.send({ t: 'me', c: myChar }); SFX.play('score'); }
   });
   Net.on('error', function (t) {
     if (mode === 'guest' && !Net.connected) { $('joinStatus').textContent = t; return; }
@@ -142,8 +156,12 @@
       case 'start':
         if (mode !== 'guest') break;
         G = GAMES.filter(function (g) { return g.id === d.g; })[0];
-        prepareMatch(d.seed);
+        prepareMatch(d.seed, d.ch);
+        if (d.ch && d.ch[1] !== myChar) toast('친구와 캐릭터가 겹쳐서 ' + CHARS[d.ch[1]].name + '(으)로 바꿨어요');
         Net.send({ t: 'ready' });
+        break;
+      case 'me':
+        if (mode === 'host') { peerChar = d.c | 0; $('roomStatus').textContent = '친구(' + CHARS[peerChar].name + ')가 들어왔어요! 게임을 고르고 시작하세요'; }
         break;
       case 'ready':
         if (mode === 'host' && waitingReady) { waitingReady = false; running = true; last = performance.now(); acc = 0; }
@@ -168,7 +186,9 @@
   });
 
   // ---------- 게임 시작/끝 ----------
-  function prepareMatch(seed) {
+  function prepareMatch(seed, chars) {
+    var pr = chars || pairFor(myChar, opChar);
+    setChars(pr[0], pr[1]);
     s = G.create(seed); frameNo = 0; seq = 0; hist = []; lastSeq = 0; remoteInp = emptyInput(); hostInp = emptyInput();
     myAgain = false; peerAgain = false; gotSnap = false;
     aiMem = { lvl: LV[level].lvl }; aiQ = [];
@@ -212,7 +232,7 @@
       var mine = conv(Input.get(0));
       G.step(s, [mine, remoteInp]); playEv(s);
       frameNo++;
-      if (frameNo % 2 === 0) Net.send({ t: 's', f: frameNo, a: lastSeq, h: mine, s: s });
+      if (frameNo % (G.snapEvery || 2) === 0) Net.send({ t: 's', f: frameNo, a: lastSeq, h: mine, j: pack(s) });
       pingT += DT; if (pingT > 2) { pingT = 0; Net.send({ t: 'pg', ts: performance.now(), lat: lat }); }
     } else if (mode === 'guest') {
       var my = conv(Input.get(me));
@@ -223,11 +243,12 @@
     }
     if (mode !== 'guest') {
       var r = G.result(s);
-      if (r) { if (mode === 'host') Net.send({ t: 's', f: frameNo, a: lastSeq, h: conv(Input.get(0)), s: s }); endMatch(r); }
+      if (r) { if (mode === 'host') Net.send({ t: 's', f: frameNo, a: lastSeq, h: conv(Input.get(0)), j: pack(s) }); endMatch(r); }
     }
   }
+  function pack(st) { return JSON.stringify(st, function (k, v) { return typeof v === 'number' && v % 1 !== 0 ? Math.round(v * 100) / 100 : v; }); }
   function onSnap(d) {
-    var base = d.s;
+    var base = d.j ? JSON.parse(d.j) : d.s;
     hostInp = d.h;
     var r = G.result(base);
     while (hist.length && hist[0].q <= d.a) hist.shift();
@@ -254,7 +275,7 @@
     myAgain = true; Net.send({ t: 'again' });
     if (mode === 'host' && peerAgain) {
       var seed = (Math.random() * 1e9) | 0; waitingReady = true;
-      Net.send({ t: 'start', g: G.id, seed: seed }); prepareMatch(seed);
+      var pr2 = pairFor(myChar, peerChar); Net.send({ t: 'start', g: G.id, seed: seed, ch: pr2 }); prepareMatch(seed, pr2);
     } else { $('resAgain').textContent = '상대를 기다려요…'; }
   };
   $('resOther').onclick = function () {
@@ -307,6 +328,9 @@
   Input.bind(cv);
   document.addEventListener('visibilitychange', function () { last = performance.now(); acc = 0; });
 
+  buildPicks('myPick', myChar, function (i) { myChar = i; localStorage.setItem('hj-char', i); setChars(myChar, opChar); buildHome(); });
+  buildPicks('opPick', opChar, function (i) { opChar = i; localStorage.setItem('hj-op', i); });
+  setChars(myChar, opChar);
   buildHome();
   // ?room=1234 링크로 들어오면 바로 코드 넣기
   var m = /[?&]room=(\d{4})/.exec(location.search);

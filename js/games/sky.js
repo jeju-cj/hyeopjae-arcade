@@ -1,0 +1,420 @@
+'use strict';
+// 8. 귤 비행대 — 세로로 흐르는 제주 하늘 슈팅 (둘이 같이 날며 점수 대결)
+(function () {
+  var LIVES = 3, BOMBS = 3, HITR = 5, SCROLL = 70;
+  var KILL = { gull: 100, swirl: 150, boat: 400, heavy: 800, mid: 6000, boss: 25000 };
+  var HP = { gull: 2, swirl: 3, boat: 12, heavy: 24, mid: 420, boss: 2600 };
+  var RAD = { gull: 18, swirl: 17, boat: 24, heavy: 36, mid: 62, boss: 92 };
+
+  function script(s) {
+    var w = [], t;
+    function add(at, k, n, pat, x0, gap, extra) { for (var i = 0; i < n; i++) w.push({ at: at + i * (gap || 0.25), k: k, pat: pat, x0: typeof x0 === 'function' ? x0(i) : x0, side: extra || 0, i: i }); }
+    for (t = 2; t < 50; t += 3.2) {
+      var r = rnd(s), x = 120 + rnd(s) * 720;
+      if (r < 0.25) add(t, 'gull', 5, 'line', function (i) { return x + (i - 2) * 50; }, 0.12);
+      else if (r < 0.45) add(t, 'gull', 6, 'sine', x, 0.22);
+      else if (r < 0.62) add(t, 'swirl', 5, 'side', 0, 0.3, rnd(s) < 0.5 ? -1 : 1);
+      else if (r < 0.78) add(t, 'gull', 7, 'vee', function (i) { return x + (i - 3) * 42; }, 0);
+      else if (r < 0.9) add(t, 'boat', 2, 'boat', function (i) { return x + (i ? 160 : -160); }, 0);
+      else add(t, 'heavy', 1, 'heavy', x, 0);
+    }
+    add(22, 'heavy', 1, 'heavy', 300, 0); add(38, 'heavy', 1, 'heavy', 660, 0);
+    w.push({ at: 52, k: 'mid', pat: 'mid', x0: W / 2 });
+    for (t = 72; t < 118; t += 2.8) {
+      var r2 = rnd(s), x2 = 120 + rnd(s) * 720;
+      if (r2 < 0.3) add(t, 'gull', 8, 'sine', x2, 0.18);
+      else if (r2 < 0.5) add(t, 'swirl', 6, 'side', 0, 0.25, rnd(s) < 0.5 ? -1 : 1);
+      else if (r2 < 0.7) add(t, 'gull', 9, 'vee', function (i) { return x2 + (i - 4) * 40; }, 0);
+      else if (r2 < 0.85) add(t, 'boat', 3, 'boat', function (i) { return x2 + (i - 1) * 150; }, 0);
+      else add(t, 'heavy', 2, 'heavy', function (i) { return i ? 700 : 260; }, 0);
+    }
+    w.push({ at: 124, k: 'boss', pat: 'boss', x0: W / 2 });
+    w.sort(function (a, b) { return a.at - b.at; });
+    return w;
+  }
+  function create(seed) {
+    var s = { seed: seed | 0, t: 0, st: 0, scroll: 0, over: -2, msg: '', start: 2, en: [], ps: [], eb: [], it: [], fx: [], nid: 1, wi: 0, flash: 0, clear: 0, bossOn: 0 };
+    s.waves = script(s);
+    s.pl = [0, 1].map(function (p) { return { x: p ? 620 : 340, y: 470, alive: true, lives: LIVES, bombs: BOMBS, lv: 1, sc: 0, inv: 2.5, dead: 0, cd: 0, anc: null, tp: false, bombT: 0, tilt: 0 }; });
+    return s;
+  }
+  function spawn(s, wv) {
+    var e = { id: s.nid++, k: wv.k, pat: wv.pat, x: wv.x0, y: -40, x0: wv.x0, t: 0, hp: HP[wv.k], hit: 0, side: wv.side, i: wv.i || 0, fire: 0.8 + rnd(s) * 1.2 };
+    if (wv.pat === 'side') { e.x = wv.side < 0 ? -30 : W + 30; e.y = 70 + (e.i % 3) * 30; }
+    if (wv.pat === 'vee') { e.y = -40 - Math.abs(e.i - 3) * 26; }
+    if (wv.k === 'mid' || wv.k === 'boss') { e.y = -120; s.bossOn = e.id; ev(s, 'garbage'); }
+    s.en.push(e);
+  }
+  function aim(s, x, y) { // 가장 가까운 살아 있는 선수 쪽 각도
+    var best = null, bd = 1e9;
+    s.pl.forEach(function (o) { if (o.alive) { var d = dist(o.x, o.y, x, y); if (d < bd) { bd = d; best = o; } } });
+    return best ? Math.atan2(best.y - y, best.x - x) : Math.PI / 2;
+  }
+  function shoot(s, x, y, ang, sp, r) { if (s.eb.length < 420) s.eb.push([x, y, Math.cos(ang) * sp, Math.sin(ang) * sp, r || 6]); }
+  function fan(s, x, y, ang, n, spread, sp, r) { for (var i = 0; i < n; i++) shoot(s, x, y, ang + (n > 1 ? (i / (n - 1) - 0.5) * spread : 0), sp, r); }
+  function ring(s, x, y, n, sp, off, r) { for (var i = 0; i < n; i++) shoot(s, x, y, off + i * Math.PI * 2 / n, sp, r); }
+
+  function moveEnemy(s, e) {
+    var t = e.t;
+    switch (e.pat) {
+      case 'line': e.y = -40 + t * 210; break;
+      case 'sine': e.y = -40 + t * 150; e.x = e.x0 + Math.sin(t * 2.4 + e.i * 0.6) * 140; break;
+      case 'vee': e.y += 170 * DT; break;
+      case 'side': e.x += e.side * -1 * 250 * DT; e.y += (40 + t * 30) * DT; break;
+      case 'boat': e.y = -40 + t * SCROLL; break;
+      case 'heavy': e.y = t < 3 ? -40 + t * 55 : t < 12 ? 125 : 125 + (t - 12) * 70; e.x = e.x0 + Math.sin(t * 0.7) * 70; break;
+      case 'mid': e.y = t < 2.5 ? -120 + t * 100 : 130; if (t > 2.5) e.x = W / 2 + Math.sin((t - 2.5) * 0.55) * 270; break;
+      case 'boss': e.y = t < 4 ? -120 + t * 62 : 128; if (t > 4) e.x = W / 2 + Math.sin((t - 4) * 0.33) * 210; break;
+    }
+  }
+  function fireEnemy(s, e) {
+    e.fire -= DT;
+    if (e.y < 10 || e.y > 420) return;
+    var a = aim(s, e.x, e.y), ph, hpk;
+    switch (e.k) {
+      case 'gull': if (e.fire <= 0) { e.fire = 2.4 + rnd(s) * 1.5; if (rnd(s) < 0.6) shoot(s, e.x, e.y + 10, a, 190); } break;
+      case 'swirl': if (e.fire <= 0) { e.fire = 1.8; shoot(s, e.x, e.y, a, 170); } break;
+      case 'boat': if (e.fire <= 0) { e.fire = 2.2; e.burst = 3; } if (e.burst > 0 && Math.floor(e.t * 8) !== Math.floor((e.t - DT) * 8)) { e.burst--; shoot(s, e.x, e.y, a, 230, 5); } break;
+      case 'heavy': if (e.fire <= 0) { e.fire = 1.6; fan(s, e.x, e.y + 20, a, 5, 0.9, 170); } break;
+      case 'mid':
+        if (e.t < 2.5) break;
+        ph = Math.floor((e.t - 2.5) / 3.2) % 3;
+        if (ph === 0 && e.fire <= 0) { e.fire = 0.55; fan(s, e.x, e.y + 30, a, 7, 1.1, 200); }
+        if (ph === 1 && e.fire <= 0) { e.fire = 0.8; ring(s, e.x, e.y, 18, 150, e.t, 7); }
+        if (ph === 2 && e.fire <= 0) { e.fire = 0.09; shoot(s, e.x, e.y, e.t * 3.1, 170); shoot(s, e.x, e.y, e.t * 3.1 + Math.PI, 170); }
+        break;
+      case 'boss':
+        if (e.t < 4) break;
+        hpk = e.hp / HP.boss;
+        if (hpk > 0.66) {
+          if (e.fire <= 0) { e.fire = 0.7; fan(s, e.x, e.y + 50, a, 9, 1.3, 210); if (Math.floor(e.t) % 3 === 0) ring(s, e.x, e.y, 22, 140, e.t, 7); }
+        } else if (hpk > 0.33) {
+          if (e.fire <= 0) { e.fire = 0.07; for (var k = 0; k < 3; k++) shoot(s, e.x, e.y + 20, e.t * 1.9 + k * Math.PI * 2 / 3, 165, 6); if (Math.floor(e.t * 1.5) % 4 === 0 && Math.floor((e.t - DT) * 1.5) % 4 !== 0) { fan(s, e.x - 70, e.y + 40, aim(s, e.x - 70, e.y + 40), 3, 0.3, 260); fan(s, e.x + 70, e.y + 40, aim(s, e.x + 70, e.y + 40), 3, 0.3, 260); } }
+        } else {
+          if (e.fire <= 0) { e.fire = 0.5; ring(s, e.x, e.y, 26, 135, e.t * 0.7, 7); ring(s, e.x, e.y, 13, 210, -e.t, 5); }
+          if (Math.floor(e.t * 10) % 25 < 6 && Math.floor(e.t * 20) % 2 === 0) shoot(s, e.x, e.y + 60, a, 330, 5);
+        }
+        break;
+    }
+  }
+  function killEnemy(s, e, by) {
+    var pts = KILL[e.k];
+    if (by >= 0) s.pl[by].sc += pts;
+    boom(s, e.x, e.y, RAD[e.k] / 18);
+    // 아이템
+    var r = rnd(s);
+    if (e.k === 'heavy' || e.k === 'mid') { drop(s, e.x - 14, e.y, 'P'); drop(s, e.x + 14, e.y, rnd(s) < 0.5 ? 'B' : 'M'); }
+    else if (e.k === 'boat') drop(s, e.x, e.y, r < 0.35 ? 'P' : 'M');
+    else if (r < 0.06) drop(s, e.x, e.y, 'P'); else if (r < 0.2) drop(s, e.x, e.y, 'M');
+    if (e.k === 'mid' || e.k === 'boss') { s.bossOn = 0; s.eb = []; s.flash = 0.6; for (var i = 0; i < 6; i++) drop(s, e.x + (i - 2.5) * 30, e.y + (i % 2) * 20, 'M'); }
+    if (e.k === 'boss') { s.clear = 3.5; ev(s, 'win'); } else ev(s, e.k === 'mid' ? 'tetra' : 'boom');
+  }
+  function drop(s, x, y, k) { s.it.push({ x: x, y: y, k: k, vx: (rnd(s) - 0.5) * 80, t: 0 }); }
+  function boom(s, x, y, sz) { if (s.fx.length < 70) s.fx.push({ x: x, y: y, t: 0, sz: sz }); }
+
+  function stepPlayer(s, p, inp) {
+    var o = s.pl[p];
+    var bombP = pressed(s, p, inp, 'b'); pressed(s, p, inp, 'a');
+    o.inv = Math.max(0, o.inv - DT); o.bombT = Math.max(0, o.bombT - DT);
+    if (!o.alive) {
+      if (o.lives > 0) { o.dead -= DT; if (o.dead <= 0) { o.alive = true; o.x = p ? 620 : 340; o.y = 560; o.inv = 3; o.anc = null; } }
+      return;
+    }
+    if (o.y > 480 && o.inv > 2.4) o.y -= 180 * DT; // 다시 날아오르기
+    var ox = o.x;
+    if (inp.tp) {
+      if (!o.tp || !o.anc) o.anc = [o.x - inp.tx, o.y - inp.ty];
+      var tx = inp.tx + o.anc[0], ty = inp.ty + o.anc[1], dx = tx - o.x, dy = ty - o.y, d = Math.sqrt(dx * dx + dy * dy), mv = 1500 * DT;
+      if (d > mv) { o.x += dx / d * mv; o.y += dy / d * mv; } else { o.x = tx; o.y = ty; }
+    } else {
+      var len = Math.sqrt(inp.dx * inp.dx + inp.dy * inp.dy), k = len > 1 ? 1 / len : 1;
+      o.x += inp.dx * k * 380 * DT; o.y += inp.dy * k * 380 * DT;
+    }
+    o.tp = !!inp.tp;
+    o.x = clamp(o.x, 20, W - 20); o.y = clamp(o.y, 70, H - 24);
+    o.tilt = lerp(o.tilt, clamp((o.x - ox) / DT / 600, -1, 1), 0.2);
+    // 자동 발사
+    o.cd -= DT;
+    if (o.cd <= 0 && s.start <= 0 && s.clear <= 0) {
+      o.cd = 0.085;
+      var lv = o.lv;
+      s.ps.push([o.x - 7, o.y - 20, 0, -1100, p, 1]); s.ps.push([o.x + 7, o.y - 20, 0, -1100, p, 1]);
+      if (lv >= 2) { s.ps.push([o.x - 16, o.y - 10, -160, -1050, p, 1]); s.ps.push([o.x + 16, o.y - 10, 160, -1050, p, 1]); }
+      if (lv >= 3) { s.ps.push([o.x - 24, o.y - 4, -330, -980, p, 1]); s.ps.push([o.x + 24, o.y - 4, 330, -980, p, 1]); }
+      if (lv >= 4 && Math.floor(s.t / 0.085) % 3 === 0) { s.ps.push([o.x - 30, o.y, -60, -700, p, 3]); s.ps.push([o.x + 30, o.y, 60, -700, p, 3]); }
+    }
+    if (bombP && o.bombs > 0 && o.bombT <= 0) {
+      o.bombs--; o.bombT = 2.2; o.inv = Math.max(o.inv, 2.4); s.flash = 0.5;
+      s.eb = []; ev(s, 'boom');
+      s.en.forEach(function (e) { if (e.y > -20) { e.hp -= e.k === 'boss' || e.k === 'mid' ? 60 : 40; e.hit = 0.1; } });
+      for (var b = 0; b < 8; b++) boom(s, o.x + Math.cos(b) * 120, o.y - 120 + Math.sin(b) * 90, 2);
+    }
+  }
+  function die(s, p) {
+    var o = s.pl[p];
+    o.alive = false; o.lives--; o.dead = 1.6; boom(s, o.x, o.y, 2.2); ev(s, 'lose');
+    if (o.lv > 1) { drop(s, o.x, o.y - 20, 'P'); o.lv--; }
+    o.bombs = Math.max(o.bombs, BOMBS - 1);
+  }
+  function step(s, inp) {
+    s.t += DT; s.scroll += SCROLL * DT;
+    s.flash = Math.max(0, s.flash - DT);
+    s.fx.forEach(function (f) { f.t += DT; }); s.fx = s.fx.filter(function (f) { return f.t < 0.7; });
+    if (s.over > -2) { s.overT = (s.overT || 0) + DT; return; }
+    stepPlayer(s, 0, inp[0]); stepPlayer(s, 1, inp[1]);
+    if (s.start > 0) { s.start -= DT; return; }
+    if (s.clear > 0) {
+      s.clear -= DT;
+      if (s.clear <= 0) {
+        s.pl.forEach(function (o) { o.sc += o.lives * 5000 + o.bombs * 1000; });
+        endGame(s, '하늘을 지켰어요!');
+      }
+    } else s.st += DT;
+    while (s.wi < s.waves.length && s.waves[s.wi].at <= s.st) {
+      var wv = s.waves[s.wi];
+      if ((wv.k !== 'boss' && wv.k !== 'mid') && s.bossOn) { s.st = Math.min(s.st, wv.at); break; } // 큰 적이 있는 동안 멈춤
+      spawn(s, wv); s.wi++;
+    }
+    // 적
+    for (var i = s.en.length - 1; i >= 0; i--) {
+      var e = s.en[i];
+      e.t += DT; e.hit = Math.max(0, e.hit - DT);
+      moveEnemy(s, e); fireEnemy(s, e);
+      if (e.hp <= 0) { killEnemy(s, e, e.lastHit != null ? e.lastHit : -1); s.en.splice(i, 1); continue; }
+      if (e.y > H + 80 || e.x < -80 || e.x > W + 80) { s.en.splice(i, 1); continue; }
+      for (var q = 0; q < 2; q++) { var o = s.pl[q]; if (o.alive && o.inv <= 0 && dist(o.x, o.y, e.x, e.y) < RAD[e.k] * 0.8 + 8) die(s, q); }
+    }
+    // 내 총알
+    for (var b = s.ps.length - 1; b >= 0; b--) {
+      var sh = s.ps[b]; sh[0] += sh[2] * DT; sh[1] += sh[3] * DT;
+      if (sh[5] === 3) { // 유도탄
+        var tg = null, td = 1e9; s.en.forEach(function (e2) { var d2 = dist(e2.x, e2.y, sh[0], sh[1]); if (d2 < td && e2.y < sh[1]) { td = d2; tg = e2; } });
+        if (tg) { var a = Math.atan2(tg.y - sh[1], tg.x - sh[0]); sh[2] = lerp(sh[2], Math.cos(a) * 750, 0.12); sh[3] = lerp(sh[3], Math.sin(a) * 750, 0.12); }
+      }
+      var gone = sh[1] < -30 || sh[0] < -30 || sh[0] > W + 30 || sh[1] > H + 30;
+      for (var j = 0; j < s.en.length && !gone; j++) {
+        var e3 = s.en[j];
+        if (e3.y > -10 && Math.abs(e3.x - sh[0]) < RAD[e3.k] && Math.abs(e3.y - sh[1]) < RAD[e3.k] * 0.85) {
+          e3.hp -= sh[5] === 3 ? 2 : 1; e3.hit = 0.06; e3.lastHit = sh[4]; s.pl[sh[4]].sc += 5; gone = true;
+        }
+      }
+      if (gone) s.ps.splice(b, 1);
+    }
+    // 적 총알
+    for (var k = s.eb.length - 1; k >= 0; k--) {
+      var bb = s.eb[k]; bb[0] += bb[2] * DT; bb[1] += bb[3] * DT;
+      if (bb[1] < -20 || bb[1] > H + 20 || bb[0] < -20 || bb[0] > W + 20) { s.eb.splice(k, 1); continue; }
+      for (var q2 = 0; q2 < 2; q2++) { var o2 = s.pl[q2]; if (o2.alive && o2.inv <= 0 && dist(o2.x, o2.y, bb[0], bb[1]) < HITR + bb[4] * 0.6) { die(s, q2); s.eb.splice(k, 1); break; } }
+    }
+    // 아이템
+    for (var m = s.it.length - 1; m >= 0; m--) {
+      var it = s.it[m]; it.t += DT; it.y += 75 * DT; it.x += it.vx * DT; it.vx *= 0.98;
+      if (it.x < 20 || it.x > W - 20) it.vx = -it.vx;
+      var got = false;
+      for (var q3 = 0; q3 < 2 && !got; q3++) {
+        var o3 = s.pl[q3];
+        if (o3.alive && dist(o3.x, o3.y, it.x, it.y) < 30) {
+          got = true;
+          if (it.k === 'P') { if (o3.lv < 4) o3.lv++; else o3.sc += 2000; } else if (it.k === 'B') o3.bombs = Math.min(5, o3.bombs + 1); else o3.sc += 500;
+          ev(s, 'item');
+        }
+      }
+      if (got || it.y > H + 20) s.it.splice(m, 1);
+    }
+    if (!s.pl[0].alive && !s.pl[1].alive && s.pl[0].lives <= 0 && s.pl[1].lives <= 0 && s.clear <= 0) endGame(s, '모두 격추됐어요');
+  }
+  function endGame(s, why) {
+    var a = s.pl[0].sc, b = s.pl[1].sc;
+    s.over = a === b ? -1 : a > b ? 0 : 1;
+    s.msg = s.over < 0 ? '무승부!' : CHAR[s.over].name + ' 점수 승리!'; s.why = why; ev(s, 'win');
+  }
+  function result(s) { return s.over > -2 && s.overT > 2 ? { winner: s.over } : null; }
+
+  // ---------- 그리기 ----------
+  function hash(n) { var x = Math.sin(n * 127.1) * 43758.5453; return x - Math.floor(x); }
+  function drawBg(ctx, s) {
+    var g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#1d7fa6'); g.addColorStop(1, '#2aa5bf');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+    // 물결
+    ctx.strokeStyle = 'rgba(255,255,255,0.12)'; ctx.lineWidth = 2;
+    for (var i = 0; i < 14; i++) { var y = (i * 46 + s.scroll * 1) % (H + 46) - 23; ctx.beginPath(); for (var x = (i % 2) * 40; x < W; x += 80) { ctx.moveTo(x, y); ctx.quadraticCurveTo(x + 20, y - 5, x + 40, y); } ctx.stroke(); }
+    // 섬 (흐르는 오름 모양)
+    var chunk = 420, base = Math.floor(s.scroll / chunk);
+    for (var c = base - 1; c <= base + 2; c++) {
+      if (hash(c) < 0.35) continue;
+      var ix = 60 + hash(c + 9) * (W - 120), iy = (s.scroll - c * chunk) % 100000, sz = 60 + hash(c + 3) * 70;
+      var yy = H - (c * chunk - s.scroll) - 200;
+      ctx.fillStyle = '#e9d39b'; ctx.beginPath(); ctx.ellipse(ix, yy, sz * 1.25, sz * 0.75, 0, 0, 7); ctx.fill();
+      ctx.fillStyle = '#4f9a5a'; ctx.beginPath(); ctx.ellipse(ix, yy - 4, sz * 1.05, sz * 0.6, 0, 0, 7); ctx.fill();
+      ctx.fillStyle = '#3d7d48'; ctx.beginPath(); ctx.ellipse(ix + sz * 0.2, yy - 10, sz * 0.45, sz * 0.32, 0, 0, 7); ctx.fill();
+      ctx.fillStyle = '#2f6a3a'; ctx.beginPath(); ctx.ellipse(ix + sz * 0.2, yy - 12, sz * 0.18, sz * 0.12, 0, 0, 7); ctx.fill(); // 분화구
+      // 귤밭 점
+      ctx.fillStyle = '#ff9a1f';
+      for (var d = 0; d < 7; d++) { ctx.beginPath(); ctx.arc(ix - sz * 0.6 + hash(c * 7 + d) * sz * 0.8, yy + (hash(c * 3 + d) - 0.3) * sz * 0.5, 3, 0, 7); ctx.fill(); }
+      void iy;
+    }
+  }
+  function drawClouds(ctx, s) {
+    ctx.fillStyle = 'rgba(255,255,255,0.18)';
+    var chunk = 300, sc = s.scroll * 2.2, base = Math.floor(sc / chunk);
+    for (var c = base - 1; c <= base + 2; c++) {
+      var x = hash(c + 50) * W, y = H - (c * chunk - sc) - 100, w = 90 + hash(c + 51) * 140;
+      ctx.beginPath(); ctx.ellipse(x, y, w, w * 0.32, 0, 0, 7); ctx.ellipse(x + w * 0.4, y - 12, w * 0.5, w * 0.25, 0, 0, 7); ctx.fill();
+    }
+  }
+  function plane(ctx, p, x, y, tilt, s) {
+    var c = p ? ['#7f9bb8', '#4f6782', '#c9d8e8'] : ['#ff9a1f', '#d96b00', '#ffd08a'];
+    ctx.save(); ctx.translate(x, y);
+    ctx.fillStyle = 'rgba(0,0,0,0.18)'; ctx.beginPath(); ctx.ellipse(10, 26, 26, 10, 0, 0, 7); ctx.fill();
+    var ws = 1 - Math.abs(tilt) * 0.25;
+    // 날개
+    ctx.fillStyle = c[1]; ctx.beginPath(); ctx.moveTo(-34 * ws, 4); ctx.lineTo(34 * ws, 4); ctx.lineTo(28 * ws, 14); ctx.lineTo(-28 * ws, 14); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = c[0]; ctx.beginPath(); ctx.moveTo(-36 * ws, 0); ctx.quadraticCurveTo(0, -8, 36 * ws, 0); ctx.lineTo(34 * ws, 7); ctx.lineTo(-34 * ws, 7); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = c[1]; ctx.beginPath(); ctx.moveTo(-14, 22); ctx.lineTo(14, 22); ctx.lineTo(10, 28); ctx.lineTo(-10, 28); ctx.fill();
+    // 몸통
+    var g = ctx.createLinearGradient(-8, 0, 8, 0); g.addColorStop(0, c[1]); g.addColorStop(0.5, c[2]); g.addColorStop(1, c[1]);
+    ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(0, 4, 8, 26, 0, 0, 7); ctx.fill();
+    // 조종석에 캐릭터
+    drawChar(ctx, p, 0, 0, 7, { noShadow: true });
+    // 프로펠러
+    ctx.strokeStyle = 'rgba(255,255,255,0.7)'; ctx.lineWidth = 2;
+    var a = s.t * 60; ctx.beginPath(); ctx.moveTo(-Math.cos(a) * 12, -22); ctx.lineTo(Math.cos(a) * 12, -22); ctx.stroke();
+    ctx.fillStyle = '#333'; ctx.beginPath(); ctx.arc(0, -22, 2.5, 0, 7); ctx.fill();
+    // 띠
+    ctx.fillStyle = p ? '#3a6fd8' : '#e8433a'; ctx.fillRect(-30 * ws, 2, 6, 5); ctx.fillRect(24 * ws, 2, 6, 5);
+    ctx.restore();
+  }
+  function enemy(ctx, e, s) {
+    var r = RAD[e.k], white = e.hit > 0;
+    ctx.save(); ctx.translate(e.x, e.y);
+    if (e.k === 'gull' || e.k === 'swirl') {
+      var flap = Math.sin(s.t * 14 + e.id) * 0.25;
+      ctx.fillStyle = white ? '#fff' : (e.k === 'gull' ? '#3b3550' : '#6a3b6e');
+      ctx.beginPath(); ctx.moveTo(0, 14); ctx.lineTo(-r * 1.1, -4 - flap * 10); ctx.lineTo(-6, -2); ctx.lineTo(0, -16); ctx.lineTo(6, -2); ctx.lineTo(r * 1.1, -4 - flap * 10); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#ffcc33'; ctx.beginPath(); ctx.moveTo(-3, 12); ctx.lineTo(0, 20); ctx.lineTo(3, 12); ctx.fill();
+      ctx.fillStyle = '#ff5a5a'; ctx.beginPath(); ctx.arc(-4, 4, 2, 0, 7); ctx.arc(4, 4, 2, 0, 7); ctx.fill();
+    } else if (e.k === 'boat') {
+      ctx.fillStyle = 'rgba(255,255,255,0.35)'; ctx.beginPath(); ctx.ellipse(0, -30, 10, 18, 0, 0, 7); ctx.fill();
+      ctx.fillStyle = white ? '#fff' : '#58475e'; ctx.beginPath(); ctx.moveTo(0, 30); ctx.lineTo(-18, 10); ctx.lineTo(-16, -24); ctx.lineTo(16, -24); ctx.lineTo(18, 10); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#2b2233'; ctx.beginPath(); ctx.arc(0, 0, 10, 0, 7); ctx.fill();
+      var a = aim(s, e.x, e.y); ctx.strokeStyle = '#2b2233'; ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(Math.cos(a) * 18, Math.sin(a) * 18); ctx.stroke();
+    } else if (e.k === 'heavy') {
+      ctx.fillStyle = white ? '#fff' : '#433a5c'; ctx.beginPath(); ctx.moveTo(-r * 1.4, -6); ctx.lineTo(r * 1.4, -6); ctx.lineTo(r * 1.2, 10); ctx.lineTo(-r * 1.2, 10); ctx.fill();
+      ctx.fillStyle = white ? '#fff' : '#2e2840'; ctx.beginPath(); ctx.ellipse(0, 0, 14, r, 0, 0, 7); ctx.fill();
+      [-r * 0.8, r * 0.8].forEach(function (xx) { ctx.fillStyle = '#2e2840'; ctx.beginPath(); ctx.ellipse(xx, 6, 7, 14, 0, 0, 7); ctx.fill(); ctx.strokeStyle = 'rgba(255,255,255,0.5)'; ctx.lineWidth = 2; ctx.beginPath(); var aa = s.t * 50; ctx.moveTo(xx - Math.cos(aa) * 10, 20); ctx.lineTo(xx + Math.cos(aa) * 10, 20); ctx.stroke(); });
+      ctx.fillStyle = '#ff5a5a'; ctx.beginPath(); ctx.arc(0, r * 0.6, 4, 0, 7); ctx.fill();
+    } else {
+      // 먹구름 비행선 (중간 대장·대장)
+      var big = e.k === 'boss', R = r;
+      ctx.fillStyle = white ? '#fff' : (big ? '#2c2440' : '#3b3352');
+      ctx.beginPath(); ctx.ellipse(0, 0, R * 1.3, R * 0.62, 0, 0, 7); ctx.fill();
+      ctx.fillStyle = 'rgba(120,100,160,0.55)';
+      for (var k = 0; k < (big ? 9 : 6); k++) { ctx.beginPath(); ctx.arc(-R * 1.1 + k * R * 2.2 / (big ? 8 : 5), -R * 0.45 + Math.sin(k * 1.7 + s.t * 2) * 6, R * 0.32, 0, 7); ctx.fill(); }
+      ctx.fillStyle = '#1c1628'; rrect(ctx, -R * 0.5, R * 0.3, R, R * 0.36, 8); ctx.fill();
+      ctx.fillStyle = '#ff4d6d'; ctx.globalAlpha = 0.6 + Math.sin(s.t * 8) * 0.4;
+      ctx.beginPath(); ctx.arc(-R * 0.25, R * 0.48, 6, 0, 7); ctx.arc(R * 0.25, R * 0.48, 6, 0, 7); ctx.fill(); ctx.globalAlpha = 1;
+      if (big) { ctx.fillStyle = '#1c1628'; [-R * 0.85, R * 0.85].forEach(function (xx) { rrect(ctx, xx - 12, R * 0.15, 24, 34, 6); ctx.fill(); }); }
+      ctx.strokeStyle = 'rgba(255,255,255,0.3)'; ctx.lineWidth = 3;
+      var lt = s.t * 3; ctx.beginPath(); ctx.moveTo(-R * 1.25 - 8, Math.sin(lt) * 6); ctx.lineTo(-R * 1.25 - 26, Math.sin(lt) * 6); ctx.moveTo(R * 1.25 + 8, Math.cos(lt) * 6); ctx.lineTo(R * 1.25 + 26, Math.cos(lt) * 6); ctx.stroke();
+    }
+    ctx.restore();
+  }
+  function render(ctx, s, view) {
+    drawBg(ctx, s);
+    // 배 (바다 위) 먼저
+    s.en.forEach(function (e) { if (e.k === 'boat') enemy(ctx, e, s); });
+    s.it.forEach(function (it) {
+      var bob = Math.sin(it.t * 6) * 3, col = it.k === 'P' ? '#ff5a3c' : it.k === 'B' ? '#3a6fd8' : '#ffd24a';
+      ctx.save(); ctx.translate(it.x, it.y + bob);
+      if (it.k === 'M') { ctx.scale(Math.cos(it.t * 5), 1); ctx.fillStyle = col; ctx.beginPath(); ctx.arc(0, 0, 11, 0, 7); ctx.fill(); ctx.strokeStyle = '#b8860b'; ctx.lineWidth = 2; ctx.stroke(); txt(ctx, '귤', 0, 1, 11, '#8a5a00'); }
+      else { ctx.fillStyle = col; rrect(ctx, -14, -12, 28, 24, 7); ctx.fill(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke(); txt(ctx, it.k, 0, 1, 15, '#fff'); }
+      ctx.restore();
+    });
+    s.en.forEach(function (e) { if (e.k !== 'boat') enemy(ctx, e, s); });
+    // 내 총알
+    s.ps.forEach(function (sh) {
+      if (sh[5] === 3) { ctx.fillStyle = '#9ff0ff'; ctx.beginPath(); ctx.arc(sh[0], sh[1], 4, 0, 7); ctx.fill(); }
+      else { ctx.fillStyle = sh[4] ? '#cfe6ff' : '#ffe27a'; ctx.fillRect(sh[0] - 2, sh[1] - 9, 4, 16); }
+    });
+    // 선수
+    for (var p = 0; p < 2; p++) {
+      var o = s.pl[p];
+      if (!o.alive) continue;
+      if (o.inv > 0 && Math.floor(s.t * 16) % 2) ctx.globalAlpha = 0.45;
+      plane(ctx, p, o.x, o.y, o.tilt, s);
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(o.x, o.y + 2, HITR, 0, 7); ctx.fill(); ctx.strokeStyle = p ? '#3a6fd8' : '#e8433a'; ctx.lineWidth = 2; ctx.stroke();
+      if (view.me === p) { ctx.fillStyle = '#ffe08a'; ctx.beginPath(); ctx.moveTo(o.x - 6, o.y + 40); ctx.lineTo(o.x + 6, o.y + 40); ctx.lineTo(o.x, o.y + 33); ctx.fill(); }
+    }
+    // 적 총알
+    s.eb.forEach(function (bb) {
+      ctx.fillStyle = 'rgba(255,60,120,0.35)'; ctx.beginPath(); ctx.arc(bb[0], bb[1], bb[4] + 3, 0, 7); ctx.fill();
+      ctx.fillStyle = '#ff4d8d'; ctx.beginPath(); ctx.arc(bb[0], bb[1], bb[4], 0, 7); ctx.fill();
+      ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(bb[0], bb[1], bb[4] * 0.45, 0, 7); ctx.fill();
+    });
+    // 폭발
+    s.fx.forEach(function (f) {
+      var k = f.t / 0.7, r = (10 + k * 30) * f.sz;
+      ctx.fillStyle = 'rgba(255,' + Math.round(200 - k * 150) + ',60,' + (1 - k) + ')'; ctx.beginPath(); ctx.arc(f.x, f.y, r, 0, 7); ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,220,' + (1 - k) * 0.9 + ')'; ctx.beginPath(); ctx.arc(f.x, f.y, r * 0.5, 0, 7); ctx.fill();
+      for (var i = 0; i < 6; i++) { var a = i * 1.05 + f.sz; ctx.fillStyle = 'rgba(80,60,60,' + (1 - k) + ')'; ctx.beginPath(); ctx.arc(f.x + Math.cos(a) * r * 1.2, f.y + Math.sin(a) * r * 1.2, 3 * f.sz, 0, 7); ctx.fill(); }
+    });
+    drawClouds(ctx, s);
+    if (s.flash > 0) { ctx.fillStyle = 'rgba(255,255,255,' + s.flash + ')'; ctx.fillRect(0, 0, W, H); }
+    // 점수판
+    for (var q = 0; q < 2; q++) {
+      var o2 = s.pl[q], x0 = q ? W - 12 : 12, al = q ? 'right' : 'left';
+      txt(ctx, o2.sc.toLocaleString('ko-KR'), x0, 20, 20, CHAR[q].light, al);
+      var line = '♥'.repeat(Math.max(0, o2.lives)) + '  ' + '●'.repeat(o2.bombs) + '  P' + o2.lv + (view.me === q ? '  나' : '');
+      txt(ctx, line, x0, 44, 13, 'rgba(255,255,255,0.9)', al, false);
+      if (!o2.alive && o2.lives <= 0) txt(ctx, '격추', x0, 64, 13, '#ff8a7a', al);
+    }
+    var boss = s.en.filter(function (e) { return e.id === s.bossOn; })[0];
+    if (boss) {
+      ctx.fillStyle = 'rgba(0,0,0,0.4)'; rrect(ctx, W / 2 - 160, 10, 320, 14, 7); ctx.fill();
+      ctx.fillStyle = '#ff4d6d'; rrect(ctx, W / 2 - 158, 12, 316 * Math.max(0, boss.hp / HP[boss.k]), 10, 5); ctx.fill();
+      txt(ctx, boss.k === 'boss' ? '먹구름 비행선' : '작은 먹구름', W / 2, 36, 12, '#fff');
+    }
+    if (s.start > 0 && s.over < -1) banner(ctx, '귤 비행대 출격!', '손가락으로 끌어서 움직여요 · 총은 자동 · 폭탄은 위기 때');
+    if (boss && boss.t < 3) txtOutline(ctx, '경고! 큰 적이 와요', W / 2, H / 2 - 60, 30, '#ff6b6b');
+    if (s.clear > 0 && s.over < -1) banner(ctx, '먹구름을 물리쳤어요!');
+    if (s.over > -2) banner(ctx, s.msg, s.why + ' · ' + s.pl[0].sc.toLocaleString('ko-KR') + ' : ' + s.pl[1].sc.toLocaleString('ko-KR'));
+  }
+
+  // ---------- 컴퓨터 (같이 나는 동료) ----------
+  function ai(s, p, mem) {
+    var o = s.pl[p], inp = emptyInput();
+    mem.bn = mem.bn || 0; inp.bn = mem.bn;
+    if (!o.alive) return inp;
+    var lvl = mem.lvl || 1;
+    // 목표: 가장 가까운 적 아래, 조금 떨어져서
+    var tx = p ? 620 : 340, ty = 440, best = 1e9;
+    s.en.forEach(function (e) { if (e.y > 0 && e.y < 380) { var d = Math.abs(e.x - o.x) + (e.k === 'boss' || e.k === 'mid' ? -300 : 0); if (d < best) { best = d; tx = e.x; } } });
+    s.it.forEach(function (it) { if (it.y > 250 && dist(it.x, it.y, o.x, o.y) < 220) { tx = it.x; ty = clamp(it.y + 10, 300, 500); } });
+    // 위험 피하기: 주변 칸 중 0.35초 안에 총알이 덜 오는 곳
+    var bestC = null, bestS = -1e9;
+    for (var dx = -90; dx <= 90; dx += 30) for (var dy = -60; dy <= 60; dy += 30) {
+      var cx = clamp(o.x + dx, 20, W - 20), cy = clamp(o.y + dy, 200, H - 24), sc = -Math.abs(cx - tx) * 0.5 - Math.abs(cy - ty) * 0.3 - (dx * dx + dy * dy) * 0.002;
+      for (var i = 0; i < s.eb.length; i++) {
+        var b = s.eb[i];
+        for (var tt = 0.05; tt <= 0.4; tt += 0.1) { var bx = b[0] + b[2] * tt, by = b[1] + b[3] * tt; var d2 = (bx - cx) * (bx - cx) + (by - cy) * (by - cy); if (d2 < 900) sc -= (900 - d2) * (0.5 - tt) * 2 * lvl; }
+      }
+      s.en.forEach(function (e) { if (dist(e.x, e.y, cx, cy) < RAD[e.k] + 40) sc -= 3000; });
+      if (sc > bestS) { bestS = sc; bestC = [cx, cy]; }
+    }
+    // 아주 위험하면 폭탄
+    var close = 0; s.eb.forEach(function (b) { if (dist(b[0], b[1], o.x, o.y) < 34) close++; });
+    if (close >= 3 && o.bombs > 0 && o.inv <= 0 && rnd({ seed: (s.t * 991) | 0 }) < 0.15 * lvl) mem.bn++;
+    inp.bn = mem.bn;
+    var mv = 9 * lvl; var ddx = bestC[0] - o.x, ddy = bestC[1] - o.y, dd = Math.sqrt(ddx * ddx + ddy * ddy) || 1;
+    inp.dx = clamp(ddx / mv, -1, 1) * (dd > 3 ? 1 : 0); inp.dy = clamp(ddy / mv, -1, 1) * (dd > 3 ? 1 : 0);
+    return inp;
+  }
+
+  GAMES.push({
+    id: 'sky', name: '귤 비행대', sub: '둘이 날며 점수 대결', color: '#1d7fa6',
+    controls: 'drag', mirror: false, labels: { b: '폭탄' }, snapEvery: 3,
+    help: '손가락을 화면에 대고 끌면 비행기가 따라 움직이고, 총은 저절로 쏴요. 가운데 흰 점에만 맞지 않으면 돼요. P는 화력, B는 폭탄, 귤 동전은 점수! 위험할 땐 폭탄으로 총알을 지워요. 둘이 같이 날며 먹구름 비행선을 물리치고, 점수가 높은 쪽이 이겨요.',
+    create: create, step: step, render: render, ai: ai, result: result
+  });
+})();

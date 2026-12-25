@@ -59,3 +59,14 @@ button{font:inherit;color:inherit;border:0;cursor:pointer}
 @media (orientation:portrait){#play.needland .rotate{display:flex}}
 .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#000c;padding:10px 16px;border-radius:12px;font-size:14px;opacity:0;transition:opacity .3s;pointer-events:none;z-index:40;max-width:90%;text-align:center}
 .toast.on{opacity:1}
+
+.pickbox{max-width:900px;margin:0 auto 14px;background:#1d2347;border-radius:16px;padding:10px 12px}
+.pickbox.small{margin:10px 0 0;padding:8px}
+.lbl2{font-weight:800;font-size:14px;color:#ffe08a}
+.lbl2 small{color:#a9adcf;font-weight:600}
+.picks{display:flex;gap:6px;overflow-x:auto;margin-top:6px;padding-bottom:2px}
+.picks button{flex:0 0 auto;background:#272e5a;border-radius:14px;padding:4px 4px 6px;border:3px solid transparent;width:74px}
+.picks button.sel{border-color:#ffd24a;background:#3a3470}
+.picks canvas{width:62px;height:62px;display:block;margin:0 auto}
+.picks span{display:block;font-size:12px;font-weight:700;margin-top:2px}
+.pickbox.small .picks button{width:62px}.pickbox.small .picks canvas{width:50px;height:50px}

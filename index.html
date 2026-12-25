@@ -20,13 +20,14 @@
       <div class="sign"><span class="neon">협재</span><span class="neon2">오락실</span></div>
       <p class="tag">친구랑 폰으로 가볍게 1대1 한 판</p>
     </header>
+    <div class="pickbox"><span class="lbl2">내 캐릭터</span><div id="myPick" class="picks"></div></div>
     <div id="cards" class="cards"></div>
     <div class="homebtns">
       <button id="btnJoin" class="big ghost">방 코드로 들어가기</button>
     </div>
     <footer class="foot">
       <button id="btnSound" class="chip">소리 켜짐</button>
-      <span class="ver">v1.0.0</span>
+      <span class="ver">v1.1.0</span>
     </footer>
   </section>
 
@@ -37,6 +38,7 @@
       <canvas id="sheetThumb" width="480" height="270"></canvas>
       <h2 id="sheetName"></h2>
       <p id="sheetHelp" class="help"></p>
+      <div class="pickbox small"><span class="lbl2">상대 캐릭터 <small>(컴퓨터 · 한 폰 둘이서)</small></span><div id="opPick" class="picks"></div></div>
       <div class="modes">
         <button id="mSolo" class="big">혼자 연습 <small>컴퓨터와 대결</small></button>
         <div class="seg" id="lvlSeg"><button data-l="0">쉬움</button><button data-l="1" class="sel">보통</button><button data-l="2">어려움</button></div>
@@ -98,6 +100,8 @@
 <script src="js/games/hockey.js"></script>
 <script src="js/games/bomb.js"></script>
 <script src="js/games/blocks.js"></script>
+<script src="js/games/bread.js"></script>
+<script src="js/games/sky.js"></script>
 <script src="js/input.js"></script>
 <script src="js/net.js"></script>
 <script src="js/app.js"></script>

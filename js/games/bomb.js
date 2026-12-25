@@ -1,7 +1,7 @@
 'use strict';
 // 5. 폭탄 대전 — 돌담 미로
 (function () {
-  var CW = 15, CH = 11, CS = 44, OX = (W - CW * CS) / 2, OY = 40, ROUNDS = 2, HS = 0.38;
+  var CW = 15, CH = 11, CS = 44, OX = (W - CW * CS) / 2, OY = 40, ROUNDS = 3, HS = 0.38;
   var EMPTY = 0, WALL = 1, CRATE = 2;
   function idx(x, y) { return y * CW + x; }
   function newRound(s) {
@@ -99,7 +99,7 @@
     cells.forEach(function (c) {
       var k = idx(c[0], c[1]);
       if (s.items[k] && !s.items['n' + k]) delete s.items[k];
-      s.flames.push({ x: c[0], y: c[1], t: 0.55, cx: b.x, cy: b.y });
+      s.flames.push({ x: c[0], y: c[1], t: 0.55, cx: b.x, cy: b.y, own: b.owner });
       var other = bombAt(s, c[0], c[1]);
       if (other && other !== b) other.t = Math.min(other.t, 0.06);
     });
@@ -119,7 +119,7 @@
       var o = s.pl[p], i = inp[p];
       var put = pressed(s, p, i, 'a'); pressed(s, p, i, 'b');
       if (!o.alive) continue;
-      movePlayer(s, p, i);
+      if (!(o.stun > 0)) movePlayer(s, p, i); else o.walk = 0;
       var cx = Math.round(o.x), cy = Math.round(o.y);
       if (put) {
         var mine = s.bombs.filter(function (b) { return b.owner === p; }).length;
@@ -147,28 +147,20 @@
       if (boom === null) break;
       var b = s.bombs.splice(boom, 1)[0]; explode(s, b);
     }
-    // 조여 오는 돌담 (80초 뒤)
-    if (s.rt > 80 && s.shrinkI < SPIRAL.length - 9) {
-      s.shrinkT -= DT;
-      if (s.shrinkT <= 0) {
-        s.shrinkT = 0.5;
-        var c = SPIRAL[s.shrinkI++], ci = idx(c[0], c[1]);
-        s.map[ci] = WALL; delete s.items[ci];
-        s.bombs = s.bombs.filter(function (bb) { return !(bb.x === c[0] && bb.y === c[1]); });
-        for (var q2 = 0; q2 < 2; q2++) { var o2 = s.pl[q2]; if (o2.alive && Math.round(o2.x) === c[0] && Math.round(o2.y) === c[1]) { o2.alive = false; o2.deadT = 0; } }
-        ev(s, 'wall');
-      }
-    }
     tickFx(s);
     // 불에 닿음
     for (var p2 = 0; p2 < 2; p2++) {
       var o3 = s.pl[p2];
       if (!o3.alive) continue;
       var cx2 = Math.round(o3.x), cy2 = Math.round(o3.y);
-      for (var f = 0; f < s.flames.length; f++) if (s.flames[f].x === cx2 && s.flames[f].y === cy2) { o3.alive = false; o3.deadT = 0; ev(s, 'lose'); break; }
+      o3.stun = Math.max(0, (o3.stun || 0) - DT); o3.inv = Math.max(0, (o3.inv || 0) - DT);
+      for (var f = 0; f < s.flames.length; f++) if (s.flames[f].x === cx2 && s.flames[f].y === cy2) {
+        if (s.flames[f].own !== p2) { o3.alive = false; o3.deadT = 0; ev(s, 'lose'); break; }
+        // 내 폭탄에 맞으면 쓰러지지 않고 잠깐 어지러움
+        if (o3.inv <= 0) { o3.stun = 1.2; o3.inv = 1.6; ev(s, 'wall'); }
+      }
     }
     var a0 = s.pl[0].alive, a1 = s.pl[1].alive;
-    if (s.rt > 150 && a0 && a1) { s.rmsg = '시간 끝! 무승부'; s.roundOver = 2.2; return; }
     if (!a0 || !a1) {
       if (a0 !== a1) { var w = a0 ? 0 : 1; s.wins[w]++; s.rmsg = CHAR[w].name + ' 라운드 승!'; ev(s, 'score'); }
       else s.rmsg = '무승부!';
@@ -233,7 +225,8 @@
       var o = s.pl[p], px2 = OX + o.x * CS + CS / 2, py2 = OY + o.y * CS + CS / 2;
       if (!o.alive) { if (o.deadT < 1.2) drawChar(ctx, p, px2, py2 - o.deadT * 30, 17, { hurt: true, alpha: 1 - o.deadT / 1.2 }); continue; }
       var hop = o.walk > 0 ? Math.abs(Math.sin(o.walk * 14)) * 3 : 0;
-      drawChar(ctx, p, px2, py2 - 4 - hop, 17, { face: o.face });
+      drawChar(ctx, p, px2, py2 - 4 - hop, 17, { face: o.face, hurt: o.stun > 0, alpha: o.inv > 0 && Math.floor(s.t * 14) % 2 ? 0.5 : 1 });
+      if (o.stun > 0) for (var st = 0; st < 3; st++) { var an = s.t * 6 + st * 2.1; txt(ctx, '★', px2 + Math.cos(an) * 16, py2 - 26 + Math.sin(an) * 5, 11, '#ffe08a'); }
       if (view.me === p) { ctx.fillStyle = '#ffe08a'; ctx.beginPath(); ctx.moveTo(px2 - 6, py2 - 34); ctx.lineTo(px2 + 6, py2 - 34); ctx.lineTo(px2, py2 - 27); ctx.fill(); }
     }
     // 양옆 정보판
@@ -247,10 +240,9 @@
       txt(ctx, '폭탄 ' + oo.max, x0 + w / 2, OY + 164, 14, '#cfd6e6', 'center', false);
       txt(ctx, '속도 ' + Math.round((oo.spd - 3.6) / 0.6 + 1), x0 + w / 2, OY + 188, 14, '#9ad8f2', 'center', false);
     }
-    var left = Math.max(0, 80 - s.rt);
-    txt(ctx, s.round + '라운드 · ' + (s.rt > 80 ? '돌담이 조여 와요!' : Math.ceil(left) + '초'), W / 2, 20, 15, s.rt > 80 ? '#ff7a5a' : 'rgba(255,255,255,0.8)');
-    txt(ctx, '2승 먼저', OX / 2, OY + 250, 13, 'rgba(255,255,255,0.5)', 'center', false);
-    if (s.start > 0 && s.over < -1) banner(ctx, s.round + '라운드', '폭탄으로 상자를 부수고 상대를 가둬요');
+    txt(ctx, s.round + '라운드 · 상대를 쓰러뜨리면 1승', W / 2, 20, 15, 'rgba(255,255,255,0.8)');
+    txt(ctx, ROUNDS + '승 먼저', OX / 2, OY + 250, 13, 'rgba(255,255,255,0.5)', 'center', false);
+    if (s.start > 0 && s.over < -1) banner(ctx, s.round + '라운드', '내 폭탄엔 잠깐 어지럽기만 해요. 상대 불꽃에 닿으면 쓰러져요');
     if (s.roundOver > 0 && s.over < -1) banner(ctx, s.rmsg);
     if (s.over > -2) banner(ctx, s.msg);
   }
@@ -272,7 +264,6 @@
       });
     });
     s.flames.forEach(function (f) { d[idx(f.x, f.y)] = 0; });
-    if (s.rt > 76) for (var i = s.shrinkI; i < Math.min(SPIRAL.length, s.shrinkI + 14); i++) d[idx(SPIRAL[i][0], SPIRAL[i][1])] = Math.min(d[idx(SPIRAL[i][0], SPIRAL[i][1])], 0.5);
     return d;
   }
   var DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
@@ -349,7 +340,7 @@
   GAMES.push({
     id: 'bomb', name: '폭탄 대전', sub: '돌담 미로에서 쾅', color: '#e8433a',
     controls: 'stick', mirror: false, labels: { a: '폭탄', b: '' },
-    help: '폭탄으로 감귤 상자를 부수고 불꽃·폭탄·속도 아이템을 모아요. 상대를 불꽃에 닿게 하면 라운드 승리, 2승 먼저 이기면 끝! 80초가 지나면 돌담이 조여 와요.',
+    help: '폭탄으로 감귤 상자를 부수고 불꽃·폭탄·속도 아이템을 모아요. 내 폭탄에 맞으면 잠깐 어지럽기만 하고, 상대 불꽃에 닿으면 쓰러져요. 상대를 쓰러뜨려야 라운드가 끝나고, 3승 먼저 하면 이겨요.',
     create: create, step: step, render: render, ai: ai, result: result
   });
 })();
