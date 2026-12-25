@@ -90,11 +90,8 @@
     } else if (s.ph === 'aim') {
       s.turnT += DT;
       var p = s.turn, use = inp[p];
-      if (s.local && !use.tp && !s.tpw[p] && (inp[1 - p].tp || s.tpw[1 - p])) use = inp[1 - p]; // 한 폰 둘이서: 누가 눌러도 차례인 사람 알
-      var saveW = s.tpw[p];
-      if (use !== inp[p]) s.tpw[p] = s.tpw[1 - p];
+      if (s.local) { use = inp[p].tp ? inp[p] : inp[1 - p].tp ? inp[1 - p] : inp[p]; s.tpw[p] = s.tpw[0] || s.tpw[1]; } // 한 폰 둘이서: 누가 눌러도 차례인 사람
       aimInput(s, p, use);
-      if (use !== inp[p]) s.tpw[p] = saveW;
     } else if (s.ph === 'roll') {
       s.rollT += DT;
       physics(s);
