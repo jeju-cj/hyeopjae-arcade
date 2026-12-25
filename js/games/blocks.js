@@ -112,7 +112,7 @@
       ev(s, 'drop'); lockPiece(s, p); return;
     }
     var lvl = Math.floor(s.t / 30), interval = Math.max(0.07, 0.8 * Math.pow(0.8, lvl));
-    if (inp.dy > 0.5) interval = Math.min(interval, 0.04);
+    if (inp.dy > 0.5) interval = Math.min(interval, 0.085); // ▼: 눈에 보이게 한 칸씩 빨리
     var canFall = fits(b, b.cur.t, b.cur.r, b.cur.x, b.cur.y + 1);
     if (canFall) {
       b.lock = 0;
@@ -231,9 +231,9 @@
   }
   // 단계별 컴퓨터: 생각하는 시간, 한 칸씩 옮기는 빠르기, 실수(덜 좋은 자리 고르기)
   function prof(lvl) {
-    if (lvl < 0.85) return { think: 0.34, tap: 0.1, rot: 0.15, drop: 0.25, miss: 0.15, pool: 3, slip: 0.03 };
-    if (lvl < 1.15) return { think: 0.24, tap: 0.075, rot: 0.11, drop: 0.15, miss: 0.07, pool: 3, slip: 0.01 };
-    return { think: 0.21, tap: 0.065, rot: 0.09, drop: 0.11, miss: 0.03, pool: 3, slip: 0 };
+    if (lvl < 0.85) return { think: 0.55, tap: 0.14, rot: 0.2, drop: 0.35, miss: 0.23, pool: 4, slip: 0.06 };
+    if (lvl < 1.15) return { think: 0.4, tap: 0.1, rot: 0.14, drop: 0.25, miss: 0.13, pool: 4, slip: 0.03 };
+    return { think: 0.28, tap: 0.075, rot: 0.1, drop: 0.15, miss: 0.06, pool: 3, slip: 0.01 };
   }
   function ai(s, p, mem) {
     var b = s.b[p], inp = emptyInput();
