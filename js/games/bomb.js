@@ -172,8 +172,7 @@
       var cx2 = Math.round(o3.x), cy2 = Math.round(o3.y);
       o3.stun = Math.max(0, (o3.stun || 0) - DT); o3.inv = Math.max(0, (o3.inv || 0) - DT);
       for (var f = 0; f < s.flames.length; f++) if (s.flames[f].x === cx2 && s.flames[f].y === cy2) {
-        if (s.flames[f].own !== p2) { o3.alive = false; o3.deadT = 0; ev(s, 'lose'); break; }
-        // 내 폭탄 불꽃은 해롭지 않음 (조작이 끊기지 않게)
+        o3.alive = false; o3.deadT = 0; o3.self = s.flames[f].own === p2; ev(s, 'lose'); break; // 원작처럼 내 불꽃에도 쓰러짐
       }
     }
     var a0 = s.pl[0].alive, a1 = s.pl[1].alive;
@@ -311,16 +310,25 @@
     }
     txt(ctx, s.round + '라운드 · 상대를 쓰러뜨리면 1승', W / 2, 20, 15, 'rgba(255,255,255,0.8)');
     txt(ctx, ROUNDS + '승 먼저', OX / 2, OY + 250, 13, 'rgba(255,255,255,0.5)', 'center', false);
-    if (s.start > 0 && s.over < -1) banner(ctx, s.round + '라운드', '감귤 상자는 폭탄으로 부숴 길을 내요. 내 불꽃은 괜찮아요');
+    if (s.start > 0 && s.over < -1) banner(ctx, s.round + '라운드', '감귤 상자는 폭탄으로 부숴 길을 내요. 내 불꽃에도 쓰러지니 조심');
     if (s.roundOver > 0 && s.over < -1) banner(ctx, s.rmsg);
     if (s.over > -2) banner(ctx, s.msg);
   }
 
   // ---------- 컴퓨터 ----------
-  // 위험한 칸 (내 폭탄·불꽃은 나에게 해롭지 않으니 빼고 셈)
+  // 위험한 칸 (내 폭탄도 위험). 연쇄 폭발은 먼저 터지는 쪽 시간으로 맞춤
+  function blastHits(s, b, x2, y2) {
+    if (b.x === x2 && b.y === y2) return true;
+    if (b.x !== x2 && b.y !== y2) return false;
+    var dx = sign(x2 - b.x), dy = sign(y2 - b.y), n = Math.abs(x2 - b.x) + Math.abs(y2 - b.y);
+    if (n > b.range) return false;
+    for (var r = 1; r < n; r++) { var v = s.map[idx(b.x + dx * r, b.y + dy * r)]; if (v === WALL || v === CRATE) return false; }
+    return s.map[idx(x2, y2)] !== WALL;
+  }
   function dangerMap(s, extra, me) {
     var d = new Array(CW * CH).fill(99);
-    var list = s.bombs.filter(function (b) { return b.owner !== me; }); if (extra) list.push(extra);
+    var list = s.bombs.map(function (b) { return { x: b.x, y: b.y, t: b.t, range: b.range }; }); if (extra) list.push(extra);
+    for (var it2 = 0; it2 < 3; it2++) list.forEach(function (a) { list.forEach(function (b) { if (a !== b && a.t < b.t && blastHits(s, a, b.x, b.y)) b.t = a.t; }); });
     list.forEach(function (b) {
       d[idx(b.x, b.y)] = Math.min(d[idx(b.x, b.y)], b.t);
       [[1, 0], [-1, 0], [0, 1], [0, -1]].forEach(function (dd) {
@@ -333,7 +341,7 @@
         }
       });
     });
-    s.flames.forEach(function (f) { if (f.own !== me) d[idx(f.x, f.y)] = 0; });
+    s.flames.forEach(function (f) { d[idx(f.x, f.y)] = 0; });
     return d;
   }
   var DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
@@ -377,26 +385,38 @@
     mem.tg = null;
     mem.wait = (mem.wait || 0) - DT;
     if (mem.wait > 0) return inp;
+    var L = (mem.lvl || 1) < 0.85 ? 0 : (mem.lvl || 1) < 1.15 ? 1 : 2, rr = rnd({ seed: (s.t * 613 + p * 71 + s.seed) | 0 });
     var danger = dangerMap(s, null, p), here = idx(cx, cy), path = null;
     if (danger[here] < 99) {
+      if (L === 0 && !mem.late && rr < 0.5) { mem.late = 1; mem.wait = 0.18; return inp; } // 쉬움: 피하는 게 조금 늦음
+      mem.late = 0;
       path = bfs(s, cx, cy, function (x, y) { return danger[idx(x, y)] >= 99; }, danger, false);
     } else {
       var mine = s.bombs.filter(function (b) { return b.owner === p; }).length;
       var nearCrate = DIRS.some(function (d) { var x = cx + d[0], y = cy + d[1]; return x >= 0 && y >= 0 && x < CW && y < CH && s.map[idx(x, y)] === CRATE; });
       var ocx = Math.round(op.x), ocy = Math.round(op.y);
       var lineOpp = op.alive && ((ocx === cx && Math.abs(ocy - cy) <= o.range) || (ocy === cy && Math.abs(ocx - cx) <= o.range)) && clearLine(s, cx, cy, ocx, ocy);
-      if (mine < o.max && !bombAt(s, cx, cy) && (nearCrate || lineOpp)) {
-        var d2 = dangerMap(s, null, p);
-        var esc = bfs(s, cx, cy, function (x, y) { return d2[idx(x, y)] >= 99; }, d2, false, 6);
+      var close = op.alive && Math.abs(ocx - cx) + Math.abs(ocy - cy) <= o.range + 1;
+      var trap = false;
+      if (close && L > 0 && mine < o.max && !bombAt(s, cx, cy) && (L === 2 || rr < 0.35)) {
+        // 여기 놓으면 상대가 피할 곳이 없는지 (가두기)
+        var dT = dangerMap(s, { x: cx, y: cy, t: 2.4, range: o.range }, p);
+        if (dT[idx(ocx, ocy)] < 99 && !bfs(s, ocx, ocy, function (x, y) { return dT[idx(x, y)] >= 99; }, dT, false, 7)) trap = true;
+      }
+      if (mine < o.max && !bombAt(s, cx, cy) && (nearCrate || (lineOpp && (L > 0 || rr < 0.4)) || trap)) {
+        // 놓았다고 치고, 터지기 전에 안전한 곳까지 갈 수 있을 때만 놓음
+        var d2 = dangerMap(s, { x: cx, y: cy, t: 2.4, range: o.range }, p);
+        var esc = bfs(s, cx, cy, function (x, y) { return d2[idx(x, y)] >= 99; }, d2, false, 5);
         if (esc && esc.length > 1) { mem.an++; inp.an = mem.an; mem.tg = esc[1]; return inp; }
       }
       var items = s.items;
-      path = bfs(s, cx, cy, function (x, y) { return !!items[idx(x, y)]; }, danger, true, 8);
+      if (L === 2 && op.alive && o.range >= 4 && o.max >= 3 && !mem.noChase) path = bfs(s, cx, cy, function (x, y) { return Math.abs(x - ocx) + Math.abs(y - ocy) <= 1; }, danger, true, 10);
+      if (!path) path = bfs(s, cx, cy, function (x, y) { return !!items[idx(x, y)]; }, danger, true, L === 0 ? 4 : 8);
       if (!path) path = bfs(s, cx, cy, function (x, y) {
         return DIRS.some(function (d) { var xx = x + d[0], yy = y + d[1]; return xx >= 0 && yy >= 0 && xx < CW && yy < CH && s.map[idx(xx, yy)] === CRATE; });
       }, danger, true);
       if (!path && op.alive) path = bfs(s, cx, cy, function (x, y) { return Math.abs(x - ocx) + Math.abs(y - ocy) <= 1; }, danger, true);
-      if (!path) mem.wait = 0.25;
+      if (!path) mem.wait = 0.25; else mem.wait = [0.3, 0.06, 0.06][L]; // 단계별 생각 속도
     }
     if (path && path.length > 1) mem.tg = path[1];
     return inp;
@@ -412,7 +432,7 @@
     controls: 'stick', mirror: false, labels: { a: '폭탄', b: '' },
     bands: ['#26303f', '#26303f'], // 남는 화면 칸 색
     local: { bg: '#26303f', shared: true, edge: OX + CW * CS + 14, crop: [OX - 120, OY - 12, CW * CS + 240, CH * CS + 24] },
-    help: '폭탄으로 감귤 상자를 부수고 불꽃·폭탄·속도 아이템을 모아요. 내 폭탄 불꽃은 괜찮고, 상대 불꽃에 닿으면 쓰러져요. 상대를 쓰러뜨려야 라운드가 끝나고, 3승 먼저 하면 이겨요.',
+    help: '폭탄으로 감귤 상자를 부수고 불꽃·폭탄·속도 아이템을 모아요. 불꽃에 닿으면 쓰러져요. 내 폭탄 불꽃도 조심해요. 상대를 쓰러뜨려야 라운드가 끝나고, 3승 먼저 하면 이겨요.',
     create: create, step: step, render: render, ai: ai, result: result
   });
 })();

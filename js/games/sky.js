@@ -1,9 +1,9 @@
 'use strict';
 // 8. 귤 비행대 — 세로로 흐르는 제주 하늘 슈팅 (둘이 같이 날며 점수 대결)
 (function () {
-  var LIVES = 3, BOMBS = 3, MAXLV = 6, HITR = 5, SCROLL = 70;
+  var LIVES = 3, BOMBS = 3, MAXLV = 10, HITR = 5, SCROLL = 70;
   var KILL = { gull: 100, swirl: 150, boat: 400, heavy: 800, mid: 6000, boss: 25000 };
-  var HP = { gull: 2, swirl: 3, boat: 12, heavy: 24, mid: 650, boss: 4300 };
+  var HP = { gull: 2, swirl: 3, boat: 12, heavy: 24, mid: 1300, boss: 12000 };
   var RAD = { gull: 18, swirl: 17, boat: 24, heavy: 36, mid: 62, boss: 92 };
 
   function script(s) {
@@ -105,7 +105,7 @@
     var r = rnd(s);
     if (e.k === 'heavy' || e.k === 'mid') { drop(s, e.x - 14, e.y, 'P'); drop(s, e.x + 14, e.y, rnd(s) < 0.5 ? 'B' : 'M'); }
     else if (e.k === 'boat') drop(s, e.x, e.y, r < 0.35 ? 'P' : 'M');
-    else if (r < 0.06) drop(s, e.x, e.y, 'P'); else if (r < 0.2) drop(s, e.x, e.y, 'M');
+    else if (r < 0.09) drop(s, e.x, e.y, 'P'); else if (r < 0.22) drop(s, e.x, e.y, 'M');
     if (e.k === 'mid' || e.k === 'boss') { s.bossOn = 0; s.eb = []; s.flash = 0.6; for (var i = 0; i < 6; i++) drop(s, e.x + (i - 2.5) * 30, e.y + (i % 2) * 20, 'M'); }
     if (e.k === 'boss') { s.clear = 3.5; ev(s, 'win'); } else ev(s, e.k === 'mid' ? 'tetra' : 'boom');
   }
@@ -137,19 +137,21 @@
     o.cd -= DT;
     if (o.cd <= 0 && s.start <= 0 && s.clear <= 0) {
       o.cd = 0.085;
-      var lv = o.lv, vol = Math.floor(s.t / 0.085), Y = o.y - 20;
-      // 1단계: 쌍발 / 2단계: 굵은 탄 + 퍼짐 / 3단계: 보조기 2대 / 4단계: 더 넓게 + 유도탄 / 5단계: 관통 레이저 / 6단계(최대): 보조기 4대, 전부 강화
-      if (lv >= 5) { s.ps.push([o.x - 6, Y, 0, -1300, p, 4]); s.ps.push([o.x + 6, Y, 0, -1300, p, 4]); }
-      else if (lv >= 2) { s.ps.push([o.x - 7, Y, 0, -1150, p, 2]); s.ps.push([o.x + 7, Y, 0, -1150, p, 2]); }
-      else { s.ps.push([o.x - 7, Y, 0, -1100, p, 1]); s.ps.push([o.x + 7, Y, 0, -1100, p, 1]); }
-      if (lv >= 2) { s.ps.push([o.x - 16, o.y - 10, -170, -1050, p, 1]); s.ps.push([o.x + 16, o.y - 10, 170, -1050, p, 1]); }
-      if (lv >= 4) { s.ps.push([o.x - 22, o.y - 4, -340, -980, p, 1]); s.ps.push([o.x + 22, o.y - 4, 340, -980, p, 1]); }
-      if (lv >= 6) { s.ps.push([o.x - 26, o.y, -500, -900, p, 2]); s.ps.push([o.x + 26, o.y, 500, -900, p, 2]); }
+      var lv = o.lv, vol = Math.floor(s.t / 0.085), Y = o.y - 20, dm = 1 + (lv - 1) * 0.12 + (o.evo || 0) * 0.15; // 단계마다 탄 위력도 12%씩, 기체 진화마다 15%씩 셈
+      var P = function (x, y, vx, vy, k) { s.ps.push([x, y, vx, vy, p, k, -1, dm]); };
+      // 1 쌍발 / 2 굵은 쌍발 / 3 3갈래 / 4 5갈래 산탄 / 5 보조기 2대 / 6 유도탄 / 7 센 샷건 한 발 + 산탄
+      // 8 기체 둘레를 도는 회전 탄 / 9 관통 레이저 / 10(최대) 보조기 4대·7갈래·샷건 연사·회전 탄 6개
+      if (lv >= 9) { P(o.x - 7, Y, 0, -1300, 4); P(o.x + 7, Y, 0, -1300, 4); }
+      else if (lv >= 2) { P(o.x - 7, Y, 0, -1150, 2); P(o.x + 7, Y, 0, -1150, 2); }
+      else { P(o.x - 7, Y, 0, -1100, 1); P(o.x + 7, Y, 0, -1100, 1); }
+      if (lv >= 3) { P(o.x - 14, o.y - 12, -170, -1060, lv >= 6 ? 2 : 1); P(o.x + 14, o.y - 12, 170, -1060, lv >= 6 ? 2 : 1); }
+      if (lv >= 4) { P(o.x - 20, o.y - 6, -340, -990, 1); P(o.x + 20, o.y - 6, 340, -990, 1); }
       optPos(o).forEach(function (q, i) {
-        if (lv >= 5 && vol % 3 === i % 3) s.ps.push([q[0], q[1] - 8, (i % 2 ? 1 : -1) * 80, -700, p, 3]);
-        else s.ps.push([q[0], q[1] - 10, 0, -1100, p, 1]);
+        if (lv >= 9 && vol % 3 === i % 3) P(q[0], q[1] - 8, (i % 2 ? 1 : -1) * 80, -700, 3);
+        else P(q[0], q[1] - 10, 0, -1150, lv >= 7 ? 2 : 1);
       });
-      if (lv >= 4 && vol % 3 === 0) { s.ps.push([o.x - 30, o.y, -60, -700, p, 3]); s.ps.push([o.x + 30, o.y, 60, -700, p, 3]); }
+      if (lv >= 6 && vol % 3 === 0) { P(o.x - 30, o.y, -60, -700, 3); P(o.x + 30, o.y, 60, -700, 3); }
+      if (lv >= 7 && vol % (lv >= 10 ? 2 : 4) === 0) P(o.x, o.y - 30, 0, -820, 5); // 샷건 슬러그
     }
     if (bombP && o.bombs > 0 && o.bombT <= 0) {
       o.bombs--; o.bombT = 2.2; o.inv = Math.max(o.inv, 2.4); s.flash = 0.5;
@@ -159,9 +161,15 @@
     }
   }
   function optPos(o) {
-    if (o.lv < 3) return [];
+    if (o.lv < 5) return [];
     var w = Math.sin(o.t2 || 0) * 4, a = [[o.x - 40, o.y + 12 + w], [o.x + 40, o.y + 12 - w]];
-    if (o.lv >= 6) a.push([o.x - 66, o.y + 26 - w], [o.x + 66, o.y + 26 + w]);
+    if (o.lv >= 10) a.push([o.x - 66, o.y + 26 - w], [o.x + 66, o.y + 26 + w]);
+    return a;
+  }
+  function orbPos(o) { // 회전 탄
+    if (o.lv < 8) return [];
+    var n = o.lv >= 10 ? 6 : o.lv >= 9 ? 4 : 3, a = [], t = (o.t2 || 0) * 0.9;
+    for (var i = 0; i < n; i++) { var an = t + i * Math.PI * 2 / n; a.push([o.x + Math.cos(an) * 52, o.y + Math.sin(an) * 52]); }
     return a;
   }
   function powerUp(s, o, p) {
@@ -169,14 +177,28 @@
       o.lv++; o.lvFx = 1;
       s.tx.push({ x: o.x, y: o.y - 40, t: 0, txt: o.lv >= MAXLV ? '파워 최대!' : '파워 업! ' + o.lv + '단계', c: o.lv >= MAXLV ? '#ff5ad8' : '#ffd24a' });
       ev(s, 'score');
+    } else if ((o.evo || 0) < 3) {
+      o.evo = (o.evo || 0) + 1; o.shield = 1; o.lvFx = 1; s.flash = Math.max(s.flash, 0.25);
+      s.tx.push({ x: o.x, y: o.y - 40, t: 0, txt: ['', '기체 진화! 제트 날개', '기체 진화! 쌍발 엔진', '최종 진화! 황금 기체'][o.evo], c: '#ffd24a' });
+      ev(s, 'score');
     } else if (o.bombs < 5) { o.bombs++; s.tx.push({ x: o.x, y: o.y - 40, t: 0, txt: '폭탄 +1', c: '#7fb2ff' }); ev(s, 'item'); }
     else { o.sc += 5000; s.tx.push({ x: o.x, y: o.y - 40, t: 0, txt: '+5,000', c: '#fff' }); ev(s, 'item'); }
   }
   function die(s, p) {
     var o = s.pl[p];
+    if (o.shield > 0) { // 진화한 기체는 방패가 한 번 막아 줌
+      o.shield = 0; o.inv = 1.5; s.eb = s.eb.filter(function (b) { return dist(b[0], b[1], o.x, o.y) > 90; });
+      boom(s, o.x, o.y, 1); s.tx.push({ x: o.x, y: o.y - 40, t: 0, txt: '방패가 막았어요', c: '#9fe0ff' }); ev(s, 'hit'); return;
+    }
     o.alive = false; o.lives--; o.dead = 1.6; boom(s, o.x, o.y, 2.2); ev(s, 'lose');
-    if (o.lv > 1) { drop(s, o.x, o.y - 20, 'P'); o.lv--; } // 맞으면 한 단계만 내려감 (떨어진 P는 다시 먹을 수 있음)
-    o.bombs = Math.max(o.bombs, BOMBS - 1);
+    // 원작처럼: 목숨을 잃으면 그동안 먹은 P와 폭탄이 흩어지고, 0단계(1단계)부터 다시 시작
+    var nP = Math.min(8, (o.lv - 1) + (o.evo || 0)), nB = Math.min(4, Math.max(0, o.bombs - 1));
+    for (var di = 0; di < nP + nB; di++) {
+      var an = -Math.PI / 2 + (di - (nP + nB - 1) / 2) * 0.45;
+      s.it.push({ x: o.x, y: o.y - 10, k: di < nP ? 'P' : 'B', vx: Math.cos(an) * 240, vy: Math.sin(an) * 260 - 60, t: 0 });
+    }
+    o.lv = 1; o.evo = 0;
+    o.bombs = BOMBS - 1;
   }
   function step(s, inp) {
     s.t += DT; s.scroll += SCROLL * DT;
@@ -220,13 +242,22 @@
         var e3 = s.en[j];
         if (e3.y > -10 && Math.abs(e3.x - sh[0]) < RAD[e3.k] && Math.abs(e3.y - sh[1]) < RAD[e3.k] * 0.85) {
           if (sh[5] === 4) { // 관통 레이저: 지나가며 계속 깎음
-            if (sh[6] !== e3.id) { e3.hp -= 2; sh[6] = e3.id; } else e3.hp -= 0.4;
+            if (sh[6] !== e3.id) { e3.hp -= 2 * (sh[7] || 1); sh[6] = e3.id; } else e3.hp -= 0.45 * (sh[7] || 1);
             e3.hit = 0.06; e3.lastHit = sh[4]; s.pl[sh[4]].sc += 2; continue;
           }
-          e3.hp -= sh[5] === 3 || sh[5] === 2 ? 2 : 1; e3.hit = 0.06; e3.lastHit = sh[4]; s.pl[sh[4]].sc += 5; gone = true;
+          e3.hp -= (sh[5] === 5 ? 7 : sh[5] === 3 || sh[5] === 2 ? 2 : 1) * (sh[7] || 1); e3.hit = 0.06;
+          if (sh[5] === 5) boom(s, sh[0], sh[1], 0.7); e3.lastHit = sh[4]; s.pl[sh[4]].sc += 5; gone = true;
         }
       }
       if (gone) s.ps.splice(b, 1);
+    }
+    // 회전 탄: 닿는 적을 깎고 적 총알을 지움
+    for (var qo = 0; qo < 2; qo++) {
+      var oo = s.pl[qo]; if (!oo.alive) continue;
+      orbPos(oo).forEach(function (q) {
+        s.en.forEach(function (e4) { if (e4.y > -10 && dist(e4.x, e4.y, q[0], q[1]) < RAD[e4.k] + 10) { e4.hp -= 0.5 * (1 + (oo.lv - 1) * 0.12); e4.hit = 0.06; e4.lastHit = qo; } });
+        for (var k2 = s.eb.length - 1; k2 >= 0; k2--) if (dist(s.eb[k2][0], s.eb[k2][1], q[0], q[1]) < 14) s.eb.splice(k2, 1);
+      });
     }
     // 적 총알
     for (var k = s.eb.length - 1; k >= 0; k--) {
@@ -236,8 +267,9 @@
     }
     // 아이템
     for (var m = s.it.length - 1; m >= 0; m--) {
-      var it = s.it[m]; it.t += DT; it.y += 75 * DT; it.x += it.vx * DT; it.vx *= 0.98;
-      if (it.x < 20 || it.x > W - 20) it.vx = -it.vx;
+      var it = s.it[m]; it.t += DT; it.y += (75 + (it.vy || 0)) * DT; if (it.vy) it.vy *= 0.95; it.x += it.vx * DT; it.vx *= 0.98;
+      if (it.x < 20 || it.x > W - 20) { it.vx = -it.vx; it.x = clamp(it.x, 20, W - 20); }
+      if (it.y < 60 && it.vy < 0) it.vy = 0;
       var got = false;
       for (var q3 = 0; q3 < 2 && !got; q3++) {
         var o3 = s.pl[q3];
@@ -290,9 +322,23 @@
       ctx.beginPath(); ctx.ellipse(x, y, w, w * 0.32, 0, 0, 7); ctx.ellipse(x + w * 0.4, y - 12, w * 0.5, w * 0.25, 0, 0, 7); ctx.fill();
     }
   }
-  function plane(ctx, p, x, y, tilt, s) {
+  function plane(ctx, p, x, y, tilt, s, evo) {
     var c = p ? ['#7f9bb8', '#4f6782', '#c9d8e8'] : ['#ff9a1f', '#d96b00', '#ffd08a'];
+    evo = evo || 0;
     ctx.save(); ctx.translate(x, y);
+    if (evo >= 3) ctx.scale(1.15, 1.15);
+    if (evo >= 1) { // 진화: 뒤로 젖힌 제트 날개
+      var wg = evo >= 3 ? '#ffd24a' : c[1];
+      ctx.fillStyle = wg; ctx.beginPath(); ctx.moveTo(-8, 6); ctx.lineTo(-44, 26); ctx.lineTo(-40, 32); ctx.lineTo(-6, 20); ctx.closePath(); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(8, 6); ctx.lineTo(44, 26); ctx.lineTo(40, 32); ctx.lineTo(6, 20); ctx.closePath(); ctx.fill();
+    }
+    if (evo >= 2) { // 쌍발 엔진 불꽃
+      for (var ee = -1; ee <= 1; ee += 2) {
+        var fl = 10 + Math.sin(s.t * 40 + ee) * 4;
+        ctx.fillStyle = 'rgba(120,200,255,0.8)'; ctx.beginPath(); ctx.moveTo(ee * 16 - 4, 22); ctx.lineTo(ee * 16 + 4, 22); ctx.lineTo(ee * 16, 22 + fl * 1.6); ctx.fill();
+        ctx.fillStyle = '#555c66'; ctx.fillRect(ee * 16 - 5, 8, 10, 16);
+      }
+    }
     ctx.fillStyle = 'rgba(0,0,0,0.18)'; ctx.beginPath(); ctx.ellipse(10, 26, 26, 10, 0, 0, 7); ctx.fill();
     var ws = 1 - Math.abs(tilt) * 0.25;
     // 날개
@@ -309,7 +355,8 @@
     var a = s.t * 60; ctx.beginPath(); ctx.moveTo(-Math.cos(a) * 12, -22); ctx.lineTo(Math.cos(a) * 12, -22); ctx.stroke();
     ctx.fillStyle = '#333'; ctx.beginPath(); ctx.arc(0, -22, 2.5, 0, 7); ctx.fill();
     // 띠
-    ctx.fillStyle = p ? '#3a6fd8' : '#e8433a'; ctx.fillRect(-30 * ws, 2, 6, 5); ctx.fillRect(24 * ws, 2, 6, 5);
+    ctx.fillStyle = evo >= 1 ? '#ffd24a' : p ? '#3a6fd8' : '#e8433a'; ctx.fillRect(-30 * ws, 2, 6, 5); ctx.fillRect(24 * ws, 2, 6, 5);
+    if (evo >= 3) { ctx.strokeStyle = 'rgba(255,230,120,' + (0.5 + Math.sin(s.t * 6) * 0.3) + ')'; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(0, 4, 12, 30, 0, 0, 7); ctx.stroke(); }
     ctx.restore();
   }
   function enemy(ctx, e, s) {
@@ -361,17 +408,25 @@
     s.en.forEach(function (e) { if (e.k !== 'boat') enemy(ctx, e, s); });
     // 내 총알
     s.ps.forEach(function (sh) {
+      var z = 0.8 + ((sh[7] || 1) - 1) * 0.55; // 셀수록 탄이 커짐
+      if (sh[5] === 5) { var gl = ctx.createRadialGradient(sh[0], sh[1], 2, sh[0], sh[1], 16 * z); gl.addColorStop(0, '#fff'); gl.addColorStop(0.4, '#ffb03a'); gl.addColorStop(1, 'rgba(255,80,30,0)'); ctx.fillStyle = gl; ctx.beginPath(); ctx.arc(sh[0], sh[1], 16 * z, 0, 7); ctx.fill(); return; }
+      if (sh[5] === 1 || sh[5] === 2) { ctx.save(); ctx.translate(sh[0], sh[1]); ctx.scale(z, z); ctx.translate(-sh[0], -sh[1]); }
       if (sh[5] === 3) { ctx.fillStyle = 'rgba(120,230,255,0.4)'; ctx.beginPath(); ctx.arc(sh[0], sh[1] + 6, 6, 0, 7); ctx.fill(); ctx.fillStyle = '#e8fbff'; ctx.beginPath(); ctx.arc(sh[0], sh[1], 4.5, 0, 7); ctx.fill(); }
-      else if (sh[5] === 4) { ctx.fillStyle = sh[4] ? 'rgba(140,190,255,0.45)' : 'rgba(255,120,200,0.45)'; ctx.fillRect(sh[0] - 6, sh[1] - 40, 12, 62); ctx.fillStyle = '#fff'; ctx.fillRect(sh[0] - 2.5, sh[1] - 38, 5, 58); }
+      else if (sh[5] === 4) { ctx.fillStyle = sh[4] ? 'rgba(140,190,255,0.45)' : 'rgba(255,120,200,0.45)'; var lw = sh[7] > 1.9 ? 1.5 : 1; ctx.fillRect(sh[0] - 6 * lw, sh[1] - 40, 12 * lw, 62); ctx.fillStyle = '#fff'; ctx.fillRect(sh[0] - 2.5 * lw, sh[1] - 38, 5 * lw, 58); }
       else if (sh[5] === 2) { ctx.fillStyle = sh[4] ? 'rgba(150,200,255,0.5)' : 'rgba(255,190,60,0.5)'; ctx.fillRect(sh[0] - 5, sh[1] - 12, 10, 22); ctx.fillStyle = sh[4] ? '#eaf4ff' : '#fff3b0'; ctx.fillRect(sh[0] - 3, sh[1] - 11, 6, 20); }
       else { ctx.fillStyle = sh[4] ? '#cfe6ff' : '#ffe27a'; ctx.fillRect(sh[0] - 2, sh[1] - 9, 4, 16); }
+      if (sh[5] === 1 || sh[5] === 2) ctx.restore();
     });
     // 선수
     for (var p = 0; p < 2; p++) {
       var o = s.pl[p];
       if (!o.alive) continue;
       if (o.inv > 0 && Math.floor(s.t * 16) % 2) ctx.globalAlpha = 0.45;
-      if (o.lv >= MAXLV) { var ag = 0.25 + Math.sin(s.t * 8) * 0.1; ctx.fillStyle = p ? 'rgba(120,170,255,' + ag + ')' : 'rgba(255,140,60,' + ag + ')'; ctx.beginPath(); ctx.arc(o.x, o.y, 44, 0, 7); ctx.fill(); }
+      if (o.lv >= MAXLV) { var ag = 0.25 + Math.sin(s.t * 8) * 0.1; ctx.fillStyle = p ? 'rgba(120,170,255,' + ag + ')' : 'rgba(255,140,60,' + ag + ')'; ctx.beginPath(); ctx.arc(o.x, o.y, 64, 0, 7); ctx.fill(); }
+      orbPos(o).forEach(function (q) {
+        var og = ctx.createRadialGradient(q[0], q[1], 1, q[0], q[1], 13); og.addColorStop(0, '#fff'); og.addColorStop(0.45, p ? '#8fc0ff' : '#ffc04a'); og.addColorStop(1, 'rgba(255,255,255,0)');
+        ctx.fillStyle = og; ctx.beginPath(); ctx.arc(q[0], q[1], 13, 0, 7); ctx.fill();
+      });
       optPos(o).forEach(function (q) {
         ctx.fillStyle = 'rgba(0,0,0,0.2)'; ctx.beginPath(); ctx.ellipse(q[0] + 8, q[1] + 14, 9, 5, 0, 0, 7); ctx.fill();
         ctx.fillStyle = CHAR[p].dark; ctx.beginPath(); ctx.arc(q[0], q[1], 10, 0, 7); ctx.fill();
@@ -379,7 +434,8 @@
         ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(q[0] - 2, q[1] - 3, 2.5, 0, 7); ctx.fill();
         ctx.strokeStyle = 'rgba(255,255,255,0.7)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(q[0] - 7, q[1] + 8); ctx.lineTo(q[0] + 7, q[1] + 8); ctx.stroke();
       });
-      plane(ctx, p, o.x, o.y, o.tilt, s);
+      plane(ctx, p, o.x, o.y, o.tilt, s, o.evo);
+      if (o.shield > 0) { ctx.strokeStyle = 'rgba(140,220,255,' + (0.55 + Math.sin(s.t * 8) * 0.25) + ')'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(o.x, o.y, 38, 0, 7); ctx.stroke(); }
       if (o.lvFx > 0) { ctx.strokeStyle = 'rgba(255,230,120,' + o.lvFx + ')'; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(o.x, o.y, 30 + (1 - o.lvFx) * 60, 0, 7); ctx.stroke(); }
       ctx.globalAlpha = 1;
       ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(o.x, o.y + 2, HITR, 0, 7); ctx.fill(); ctx.strokeStyle = p ? '#3a6fd8' : '#e8433a'; ctx.lineWidth = 2; ctx.stroke();
@@ -405,7 +461,7 @@
     for (var q = 0; q < 2; q++) {
       var o2 = s.pl[q], x0 = q ? W - 12 : 12, al = q ? 'right' : 'left';
       txt(ctx, o2.sc.toLocaleString('ko-KR'), x0, 20, 20, CHAR[q].light, al);
-      var line = '♥'.repeat(Math.max(0, o2.lives)) + '  ' + '●'.repeat(o2.bombs) + '  ' + (o2.lv >= MAXLV ? 'P MAX' : 'P' + o2.lv) + (view.me === q ? '  나' : '');
+      var line = '♥'.repeat(Math.max(0, o2.lives)) + '  ' + '●'.repeat(o2.bombs) + '  ' + (o2.lv >= MAXLV ? (o2.evo ? '진화 ' + o2.evo : 'P MAX') : 'P' + o2.lv) + (view.me === q ? '  나' : '');
       txt(ctx, line, x0, 44, 13, 'rgba(255,255,255,0.9)', al, false);
       if (!o2.alive && o2.lives <= 0) txt(ctx, '격추', x0, 64, 13, '#ff8a7a', al);
     }
@@ -457,7 +513,7 @@
     bands: ['#1f8fb5', '#1f8fb5'], // 남는 화면 칸 색
     local: { side: true }, // 한 폰 둘이서: 가로 폰 한 화면에 나란히
     shakeOn: { boom: 5, lose: 8, garbage: 4 }, // 이 일이 생기면 화면이 살짝 흔들림
-    help: '손가락을 화면에 대고 끌면 비행기가 따라 움직이고, 총은 저절로 쏴요. 가운데 흰 점에만 맞지 않으면 돼요. P는 화력, B는 폭탄, 귤 동전은 점수! 위험할 땐 폭탄으로 총알을 지워요. 둘이 같이 날며 먹구름 비행선을 물리치고, 점수가 높은 쪽이 이겨요.',
+    help: '손가락을 화면에 대고 끌면 비행기가 따라 움직이고, 총은 저절로 쏴요. 가운데 흰 점에만 맞지 않으면 돼요. P는 화력(10단계, 다 채우면 기체가 진화), B는 폭탄, 귤 동전은 점수! 격추되면 먹은 P와 폭탄이 흩어지고 1단계부터 다시 시작해요. 위험할 땐 폭탄으로 총알을 지워요. 둘이 같이 날며 먹구름 비행선을 물리치고, 점수가 높은 쪽이 이겨요.',
     create: create, step: step, render: render, ai: ai, result: result
   });
 })();
