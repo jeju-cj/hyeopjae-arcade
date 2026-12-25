@@ -140,7 +140,7 @@
         if (pl2.gainT > 0 && pl2.gain > 0) txt(ctx, '+' + pl2.gain + '칸', q ? W - 140 : 140, 44, 14, '#b8ffb0', 'center', false);
       }
       txt(ctx, Math.ceil(s.time) + '초', W / 2, 28, 22, s.time < 15 ? '#ff7a6a' : '#fff');
-    } else scoreHud(ctx, view, Math.round(s.pl[0].area / (GW * GH) * 100), Math.round(s.pl[1].area / (GW * GH) * 100), Math.ceil(s.time) + '초 · 땅 %');
+    } else scoreHud(ctx, view, Math.round(s.pl[0].area / (GW * GH) * 100), Math.round(s.pl[1].area / (GW * GH) * 100), Math.ceil(s.time) + '초 · 숫자는 내 땅 넓이 %');
     if (s.start > 0 && s.over < -1) banner(ctx, '땅따먹기 뱀', '내 땅 밖으로 나가 꼬리를 그리고 돌아오면 감싼 곳이 내 땅!');
     if (s.over > -2) banner(ctx, s.msg, Math.round(s.pl[0].area / (GW * GH) * 100) + '% : ' + Math.round(s.pl[1].area / (GW * GH) * 100) + '%');
   }
@@ -168,7 +168,7 @@
     o.trail.forEach(function (k) { var d = Math.abs(k % GW - op.x) + Math.abs(((k / GW) | 0) - op.y); if (d < danger) danger = d; });
     var homePath = home ? null : bfsHome(s, p, o.x, o.y);
     var homeLen = homePath ? homePath.length : 99;
-    var careful = [2, 4, 6][L];
+    var careful = [2, 4, 5][L];
     if (!home && op.alive && danger <= homeLen + careful - 2) mem.plan = null; // 집으로
     // 공격: 상대 꼬리가 가까우면 끊으러 감 (보통·어려움)
     if (L > 0 && op.alive && op.trail.length > 3) {
@@ -187,10 +187,21 @@
     }
     if (home && (!mem.plan || mem.planDone)) {
       // 새 네모 계획: 밖으로 a칸, 옆으로 b칸, 돌아오기
-      var size = [[3, 5], [4, 8], [5, 11]][L], a = size[0] + Math.floor(r * (size[1] - size[0])), b = size[0] + Math.floor(r * 7 % 1 * (size[1] - size[0]));
-      var outs = [0, 1, 2, 3].filter(function (d) { var nx = o.x + DIR[d][0] * (a + 1), ny = o.y + DIR[d][1] * (a + 1); return nx >= 0 && ny >= 0 && nx < GW && ny < GH && s.own[idx(nx, ny)] !== p; });
-      if (!outs.length) outs = [0, 1, 2, 3];
-      var od = outs[Math.floor(r * 13 % 1 * outs.length)], sd = (od + (r > 0.5 ? 1 : 3)) % 4;
+      // 여러 네모를 그려 보고 얻는 땅과 위험을 따져 고름 (쉬움 1개, 보통 5개, 어려움 14개)
+      var size = [[3, 5], [4, 8], [4, 9]][L], tries = [1, 5, 5][L], bestSc = -1e9, a, b, od, sd;
+      for (var tq = 0; tq < tries; tq++) {
+        var rr = rnd({ seed: (s.t * 997 + tq * 131 + p * 7 + s.seed) | 0 }), r2 = rnd({ seed: (s.t * 571 + tq * 37 + p + s.seed) | 0 }), r3 = rnd({ seed: (s.t * 313 + tq * 59 + s.seed) | 0 });
+        var ca = size[0] + Math.floor(rr * (size[1] - size[0] + 1)), cb = size[0] + Math.floor(r2 * (size[1] - size[0] + 1));
+        var cod = Math.floor(r3 * 4), csd = (cod + (r3 * 10 % 1 > 0.5 ? 1 : 3)) % 4;
+        var ex = o.x + DIR[cod][0] * ca + DIR[csd][0] * cb, ey = o.y + DIR[cod][1] * ca + DIR[csd][1] * cb;
+        if (ex < 0 || ey < 0 || ex >= GW || ey >= GH) continue;
+        var x0 = Math.min(o.x, ex), x1 = Math.max(o.x, ex), y0 = Math.min(o.y, ey), y1 = Math.max(o.y, ey), gain = 0;
+        for (var yy = y0; yy <= y1; yy++) for (var xx = x0; xx <= x1; xx++) { var ow = s.own[idx(xx, yy)]; if (ow !== p) gain += ow === 1 - p ? 1.6 : 1; }
+        var len = 2 * ca + cb, cx2 = (x0 + x1) / 2, cy2 = (y0 + y1) / 2, opd = op.alive ? Math.abs(op.x - cx2) + Math.abs(op.y - cy2) : 99;
+        var sc = gain / len - (opd < len * 0.7 ? (len * 0.7 - opd) * 0.6 : 0) + (L === 0 ? 0 : 0);
+        if (sc > bestSc) { bestSc = sc; a = ca; b = cb; od = cod; sd = csd; }
+      }
+      if (a == null) { a = size[0]; b = size[0]; var outs = [0, 1, 2, 3].filter(function (d) { var nx = o.x + DIR[d][0] * (a + 1), ny = o.y + DIR[d][1] * (a + 1); return nx >= 0 && ny >= 0 && nx < GW && ny < GH; }); od = outs.length ? outs[Math.floor(r * outs.length)] : 0; sd = (od + 1) % 4; }
       mem.plan = [[od, a], [sd, b], [(od + 2) % 4, a + 2]]; mem.pi = 0; mem.pn = 0; mem.planDone = false; mem.lx = o.x; mem.ly = o.y;
     }
     if (mem.plan) {
