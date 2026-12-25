@@ -112,7 +112,7 @@ var Input = (function () {
   function setDrag(pl, x, y) {
     var w = toWorld(x, y, pl.p);
     // 손가락 바로 아래보다 조금 위에 채가 오게
-    pl.inp.tp = true; pl.inp.tx = w.x; pl.inp.ty = w.y - (game.dragOffset != null ? game.dragOffset : 30);
+    pl.inp.tp = true; pl.inp.tx = w.x; pl.inp.ty = w.y - (regFn && game.local && game.local.shared ? 0 : game.dragOffset != null ? game.dragOffset : 30);
   }
   // 키보드
   var KM = [
@@ -174,7 +174,7 @@ var Input = (function () {
         ctx.beginPath(); ctx.arc(c.x, c.y, c.r, 0, 7); ctx.fill();
         ctx.strokeStyle = players.length > 1 ? CHAR[c.pl.p].color : 'rgba(255,255,255,0.6)'; ctx.lineWidth = 2.5; ctx.stroke();
         txt(ctx, c.label, c.x, c.y + 1, clamp(c.r * (c.label.length > 1 ? 0.42 : 0.62), 11, 24), 'rgba(255,255,255,0.92)');
-      } else if (c.type === 'drag' && players.length > 1 && !c.pl.inp.tp) {
+      } else if (c.type === 'drag' && players.length > 1 && !c.pl.inp.tp && !(game.local && game.local.shared)) {
         txt(ctx, CHAR[c.pl.p].name + ' 쪽', (c.x0 + c.x1) / 2, r.h - 24, 13, 'rgba(255,255,255,0.45)');
       }
     });

@@ -69,7 +69,7 @@
   }
   function result(s) { return s.over > -2 && s.overT > 1.2 ? { winner: s.over } : null; }
 
-  function drawWorld(ctx, s) {
+  function drawWorld(ctx, s, view) {
     ctx.fillStyle = '#1d2b4f'; ctx.fillRect(0, 0, W, H);
     // 테이블
     ctx.fillStyle = '#ff9a1f'; rrect(ctx, L - 14, T - 14, R - L + 28, B - T + 28, 30); ctx.fill();
@@ -105,13 +105,19 @@
       ctx.fillStyle = 'rgba(0,0,0,0.2)'; ctx.beginPath(); ctx.arc(d.x + 4, d.y + 6, PR, 0, 7); ctx.fill();
       ctx.fillStyle = c.dark; ctx.beginPath(); ctx.arc(d.x, d.y, PR, 0, 7); ctx.fill();
       ctx.fillStyle = c.color; ctx.beginPath(); ctx.arc(d.x, d.y, PR - 6, 0, 7); ctx.fill();
-      drawChar(ctx, p, d.x, d.y + 2, PR * 0.55, { noShadow: true, face: p ? -1 : 1 });
+      ctx.save(); ctx.translate(d.x, d.y); ctx.rotate(upr(view, p)); drawChar(ctx, p, 0, 2, PR * 0.55, { noShadow: true, face: p ? -1 : 1 }); ctx.restore();
     }
   }
   function render(ctx, s, view) {
+    if (view.field) { // 한 폰 둘이서: 경기장만, 글자는 따로
+      drawWorld(ctx, s, view); scoreHud(ctx, view, s.sc[0], s.sc[1], GOAL + '골 먼저');
+      if (s.flash > 0.2 && s.over < -1) banner(ctx, '골!');
+      if (s.over > -2) banner(ctx, s.msg);
+      return;
+    }
     ctx.save();
     if (view.mirror) { ctx.translate(W, 0); ctx.scale(-1, 1); }
-    drawWorld(ctx, s);
+    drawWorld(ctx, s, view);
     ctx.restore();
     scoreHud(ctx, view, s.sc[0], s.sc[1], GOAL + '골 먼저');
     if (s.flash > 0.2 && s.over < -1) txtOutline(ctx, '골!', W / 2, H / 2, 70, '#ffd24a');
@@ -153,6 +159,7 @@
   GAMES.push({
     id: 'hockey', name: '에어하키', sub: '귤 퍽을 골문으로', color: '#ff8a1a',
     controls: 'drag', mirror: true, labels: {},
+    local: { shared: true, crop: [L - 100, T - 20, R - L + 200, B - T + 40] },
     help: '손가락으로 내 채를 끌어서 귤 퍽을 쳐요. 상대 골문에 7골 먼저 넣으면 이겨요.',
     create: create, step: step, render: render, ai: ai, result: result
   });

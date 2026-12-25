@@ -2,7 +2,10 @@
 // 9. 알까기 — 내 알을 직접 놓고, 당겨서 튕겨 상대 알을 판 밖으로
 (function () {
   var BX = 250, BY = 40, BS = 460, SR = 21, N = 5, FRIC = 420, MAXV = 1500, PULL = 150;
-  var READY = [{ x: 30, y: 440, w: 190, h: 56 }, { x: W - 220, y: 440, w: 190, h: 56 }];
+  var READY0 = [{ x: 30, y: 440, w: 190, h: 56 }, { x: W - 220, y: 440, w: 190, h: 56 }];
+  // 한 폰 둘이서(세로로 돌린 판): 버튼은 각자 앞 끝 가운데
+  var READYF = [{ x: 36, y: 170, w: 66, h: 200 }, { x: W - 102, y: 170, w: 66, h: 200 }];
+  function RD(s, p) { return (s.local ? READYF : READY0)[p]; }
   function create(seed, opts) {
     var s = { seed: seed | 0, t: 0, ph: 'place', turn: 0, over: -2, msg: '', st: [], ready: [false, false], aim: [null, null], drag: [null, null], tpw: [false, false], local: !!(opts && opts.local), rollT: 0, turnN: 0, fx: [] };
     s.turn = rnd(s) < 0.5 ? 0 : 1;
@@ -18,7 +21,7 @@
     var down = inp.tp && !s.tpw[p], up = !inp.tp && s.tpw[p];
     if (s.ready[p]) return;
     if (down) {
-      if (mine(s, p).length >= N && inR(READY[p], inp.tx, inp.ty)) { s.ready[p] = true; ev(s, 'go'); return; }
+      if (mine(s, p).length >= N && inR(RD(s, p), inp.tx, inp.ty)) { s.ready[p] = true; ev(s, 'go'); return; }
       var o = at(s, p, inp.tx, inp.ty);
       if (o) s.drag[p] = o.id;
       else if (mine(s, p).length < N && inHalf(p, inp.tx, inp.ty) && free(s, inp.tx, inp.ty)) {
@@ -106,7 +109,7 @@
   function result(s) { return s.over > -2 && s.overT > 1.6 ? { winner: s.over } : null; }
 
   // ---------- 그리기 ----------
-  function stone(ctx, o, p, sc) {
+  function stone(ctx, o, p, sc, view) {
     var c = CHAR[p];
     ctx.save(); ctx.translate(o.x, o.y); ctx.scale(sc, sc);
     ctx.fillStyle = 'rgba(0,0,0,0.28)'; ctx.beginPath(); ctx.ellipse(3, 5, SR, SR * 0.9, 0, 0, 7); ctx.fill();
@@ -114,7 +117,7 @@
     g.addColorStop(0, '#ffffff'); g.addColorStop(0.35, c.light); g.addColorStop(1, c.dark);
     ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, SR, 0, 7); ctx.fill();
     ctx.strokeStyle = 'rgba(0,0,0,0.25)'; ctx.lineWidth = 1.5; ctx.stroke();
-    drawChar(ctx, p, 0, 1, SR * 0.6, { noShadow: true });
+    ctx.rotate(upr(view, p)); drawChar(ctx, p, 0, 1, SR * 0.6, { noShadow: true });
     ctx.restore();
   }
   function render(ctx, s, view) {
@@ -143,7 +146,7 @@
       if (o.out && o.fall <= 0) return;
       var sc = o.out ? Math.max(0.05, o.fall / 0.6) : 1 + (o.pop > 0 ? Math.sin(o.pop / 0.25 * Math.PI) * 0.25 : 0);
       if (o.out) ctx.globalAlpha = Math.max(0, o.fall / 0.6);
-      stone(ctx, o, o.p, sc); ctx.globalAlpha = 1;
+      stone(ctx, o, o.p, sc, view); ctx.globalAlpha = 1;
     });
     // 조준
     for (var q3 = 0; q3 < 2; q3++) {
@@ -157,12 +160,13 @@
     }
     // 양옆 정보
     for (var k = 0; k < 2; k++) {
+      if (view.field) { panelField(ctx, s, k); continue; }
       var x0 = k ? W - 125 : 125, cnt = mine(s, k).length;
       drawChar(ctx, k, x0, 110, 36, { face: k ? -1 : 1, happy: s.over === k, hurt: s.over === 1 - k });
       txt(ctx, CHAR[k].name + (view.me === k ? ' (나)' : ''), x0, 168, 17, CHAR[k].light);
       for (var n = 0; n < N; n++) { ctx.fillStyle = n < cnt ? CHAR[k].color : 'rgba(255,255,255,0.15)'; ctx.beginPath(); ctx.arc(x0 - 48 + n * 24, 200, 9, 0, 7); ctx.fill(); }
       if (s.ph === 'place') {
-        var r = READY[k], left = N - mine(s, k).length;
+        var r = RD(s, k), left = N - mine(s, k).length;
         if (s.ready[k]) txt(ctx, '준비 완료!', x0, r.y + r.h / 2, 18, '#9dff9a');
         else if (left > 0) txt(ctx, '내 쪽에 알 ' + left + '개 놓기', x0, r.y + r.h / 2, 15, '#fff');
         else { ctx.fillStyle = '#ff5d73'; rrect(ctx, r.x, r.y, r.w, r.h, 14); ctx.fill(); txt(ctx, '다 놓았어요', x0, r.y + r.h / 2, 18, '#fff'); }
@@ -177,6 +181,27 @@
     if (s.over > -2) banner(ctx, s.msg);
   }
 
+  // 세로로 돌린 판에서 각자 쪽 정보 (그 사람 쪽에서 바로 읽히게)
+  function panelField(ctx, s, k) {
+    var cnt = mine(s, k).length, r = RD(s, k);
+    // 버튼 (다 놓았을 때)
+    if (s.ph === 'place' && !s.ready[k] && cnt >= N) { ctx.fillStyle = '#ff5d73'; rrect(ctx, r.x, r.y, r.w, r.h, 14); ctx.fill(); }
+    ctx.save();
+    ctx.translate(k ? W - 172 : 172, H / 2); ctx.rotate(k ? -Math.PI / 2 : Math.PI / 2);
+    drawChar(ctx, k, -150, -22, 20, { face: 1, noShadow: true, happy: s.over === k, hurt: s.over === 1 - k });
+    txt(ctx, CHAR[k].name, -122, -22, 17, CHAR[k].light, 'left');
+    for (var n = 0; n < N; n++) { ctx.fillStyle = n < cnt ? CHAR[k].color : 'rgba(255,255,255,0.15)'; ctx.beginPath(); ctx.arc(60 + n * 22, -22, 8, 0, 7); ctx.fill(); }
+    var msg = '', col = '#fff';
+    if (s.ph === 'place') { var left = N - cnt; msg = s.ready[k] ? '준비 완료! 상대를 기다려요' : left > 0 ? '내 쪽에 알 ' + left + '개 놓기 · 끌어서 옮겨요' : ''; col = s.ready[k] ? '#9dff9a' : '#fff'; }
+    else if (s.over < -1 && s.turn === k) { msg = s.ph === 'aim' ? '내 차례! 내 알을 당겼다 놓기' : '굴러가는 중…'; col = '#ffd24a'; }
+    if (msg) txt(ctx, msg, 0, 14, 15, col);
+    ctx.restore();
+    if (s.ph === 'place' && !s.ready[k] && cnt >= N) {
+      ctx.save(); ctx.translate(r.x + r.w / 2, r.y + r.h / 2); ctx.rotate(k ? -Math.PI / 2 : Math.PI / 2);
+      txt(ctx, '다 놓았어요', 0, 0, 20, '#fff'); ctx.restore();
+    }
+  }
+
   // ---------- 컴퓨터 ----------
   function ai(s, p, mem) {
     var inp = emptyInput(), lvl = mem.lvl || 1;
@@ -186,7 +211,7 @@
       if (mem.hold) { mem.hold = false; return inp; } // 한 번 떼기
       if (mem.t < 0.35) return inp;
       mem.t = 0;
-      if (mine(s, p).length >= N) { inp.tp = true; inp.tx = READY[p].x + 20; inp.ty = READY[p].y + 20; mem.hold = true; return inp; }
+      if (mine(s, p).length >= N) { inp.tp = true; inp.tx = RD(s, p).x + 20; inp.ty = RD(s, p).y + 20; mem.hold = true; return inp; }
       for (var tries = 0; tries < 30; tries++) {
         var x = p ? BX + BS / 2 + 40 + rnd({ seed: (s.t * 1000 + tries) | 0 }) * (BS / 2 - 80) : BX + 40 + rnd({ seed: (s.t * 1000 + tries) | 0 }) * (BS / 2 - 80);
         var y = BY + 60 + rnd({ seed: (s.t * 777 + tries) | 0 }) * (BS - 120);
@@ -229,6 +254,7 @@
   GAMES.push({
     id: 'flick', name: '알까기', sub: '내 알을 놓고 튕겨서 밀어내기', color: '#c8954a',
     controls: 'drag', mirror: false, labels: {}, dragOffset: 0,
+    local: { shared: true, crop: [20, 30, W - 40, 480] },
     help: '먼저 내 쪽 판에 알 다섯 개를 원하는 곳에 놓아요(놓은 알은 끌어서 옮겨요). 차례가 오면 내 알을 잡고 뒤로 당겼다 놓으면 튕겨 나가요. 상대 알을 모두 판 밖으로 밀어내면 이겨요.',
     create: create, step: step, render: render, ai: ai, result: result
   });

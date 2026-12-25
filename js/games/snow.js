@@ -84,7 +84,7 @@
   }
   function result(s) { return s.over > -2 && s.overT > 1.2 ? { winner: s.over } : null; }
 
-  function drawWorld(ctx, s) {
+  function drawWorld(ctx, s, view) {
     var g = ctx.createLinearGradient(0, 0, 0, H);
     g.addColorStop(0, '#dfefff'); g.addColorStop(1, '#f7fbff');
     ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
@@ -115,6 +115,7 @@
     ord.forEach(function (p) {
       var o = s.pl[p];
       var blink = o.inv > 0 && Math.floor(s.t * 20) % 2 === 0;
+      ctx.save(); ctx.translate(o.x, o.y); ctx.rotate(upr(view, p)); ctx.translate(-o.x, -o.y);
       drawChar(ctx, p, o.x, o.y, PR, { face: p ? -1 : 1, hurt: o.stun > 0, alpha: blink ? 0.5 : 1, squash: o.charging ? o.charge * 0.4 : 0 });
       // 목도리
       ctx.fillStyle = p ? '#3a6fd8' : '#e8433a';
@@ -132,6 +133,7 @@
         heart(ctx, o.x - 26 + h * 13, o.y - PR - 22, 5);
       }
       for (var a = 0; a < 3; a++) { ctx.fillStyle = a < o.ammo ? '#ffffff' : 'rgba(0,0,0,0.12)'; ctx.strokeStyle = '#8fa8c8'; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(o.x - 12 + a * 12, o.y + PR + 14, 4, 0, 7); ctx.fill(); ctx.stroke(); }
+      ctx.restore();
     });
     // 눈덩이
     s.balls.forEach(function (b) {
@@ -154,7 +156,7 @@
   function render(ctx, s, view) {
     ctx.save();
     if (view.mirror) { ctx.translate(W, 0); ctx.scale(-1, 1); }
-    drawWorld(ctx, s);
+    drawWorld(ctx, s, view);
     ctx.restore();
     scoreHud(ctx, view, s.pl[0].hp, s.pl[1].hp, '남은 하트');
     if (s.start > 0 && s.over < -1) banner(ctx, '눈싸움 시작!', '누르고 있다가 떼면 던져요');
@@ -187,6 +189,7 @@
   GAMES.push({
     id: 'snow', name: '눈싸움', sub: '한라산 눈밭 한 판', color: '#6aa6e8',
     controls: 'stick', mirror: true, labels: { a: '던지기', b: '구르기' },
+    local: { shared: true, crop: [-190, TOP - 20, W + 380, BOT - TOP + 40] },
     help: '던지기를 누르고 있으면 힘이 모이고, 떼면 상대에게 날아가요. 눈더미 뒤에 숨고, 구르기로 피하세요. 하트 5개를 먼저 다 뺏으면 이겨요.',
     create: create, step: step, render: render, ai: ai, result: result
   });

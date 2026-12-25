@@ -221,7 +221,12 @@ function txtOutline(ctx, s, x, y, size, color, outline, align) {
   ctx.fillStyle = color || '#fff'; ctx.fillText(s, x, y);
 }
 // 위쪽 점수판 (view.mirror 면 좌우 바꿔서 '나'가 왼쪽)
+// 한 폰 둘이서(경기장 하나를 같이 볼 때): 점수·글자는 따로 모아 양쪽 사람 쪽에 바로 세워 그림
+var HUDQ = null;
+// 경기장을 돌려 그릴 때 캐릭터가 그 주인 쪽에서 똑바로 보이게 돌릴 각도
+function upr(view, p) { return view && view.field ? (p ? -Math.PI / 2 : Math.PI / 2) : 0; }
 function scoreHud(ctx, view, sc0, sc1, label) {
+  if (HUDQ) { HUDQ.push(['score', sc0, sc1, label]); return; }
   var l = view.swap ? 1 : 0, r = 1 - l, sc = [sc0, sc1];
   ctx.save();
   ctx.fillStyle = 'rgba(20,28,50,0.55)';
@@ -238,6 +243,7 @@ function scoreHud(ctx, view, sc0, sc1, label) {
   ctx.restore();
 }
 function banner(ctx, s, sub) {
+  if (HUDQ) { HUDQ.push(['banner', s, sub]); return; }
   ctx.save();
   ctx.fillStyle = 'rgba(15,20,40,0.45)'; ctx.fillRect(0, H / 2 - 60, W, 120);
   txtOutline(ctx, s, W / 2, H / 2 - (sub ? 12 : 0), 52, '#ffd24a');

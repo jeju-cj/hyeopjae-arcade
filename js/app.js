@@ -4,7 +4,7 @@
   var $ = function (id) { return document.getElementById(id); };
   var cv = $('cv'), ctx = cv.getContext('2d');
   var G = null, s = null, mode = null, level = 1, me = 0, view = { me: 0, mirror: false, swap: false };
-  var port = false, split = false, views = [], half = { sc: 1, ox: 0, oy: 0 }, running = false, acc = 0, last = 0, aiMem = {}, aiQ = [], frameNo = 0, scale = 1, offX = 0, offY = 0, dpr = 1;
+  var shared = false, fld = {}, port = false, split = false, views = [], half = { sc: 1, ox: 0, oy: 0 }, running = false, acc = 0, last = 0, aiMem = {}, aiQ = [], frameNo = 0, scale = 1, offX = 0, offY = 0, dpr = 1;
   // 온라인
   var remoteInp = emptyInput(), lastSeq = 0, seq = 0, hist = [], hostInp = emptyInput(), waitingReady = false, gotSnap = false;
   var myAgain = false, peerAgain = false, pingT = 0, lat = 0, inRoom = false;
@@ -195,8 +195,8 @@
     var online = mode === 'host' || mode === 'guest';
     view = { me: mode === 'local' ? -1 : (online ? me : 0), mirror: online && me === 1 && !!G.mirror, swap: online && me === 1 && !!(G.mirror || G.swap) };
     // 한 폰 둘이서: 화면을 위아래로 나눠 마주 앉음. 아래 = 1번 사람, 위 = 2번 사람(180도 돌려서, 내 쪽이 왼쪽에 오게)
-    split = mode === 'local';
-    views = [{ me: 0, mirror: false, swap: false }, { me: 1, mirror: !!G.mirror, swap: !!(G.mirror || G.swap) }];
+    split = mode === 'local'; shared = split && !!(G.local && G.local.shared);
+    views = [{ me: 0, mirror: false, swap: false }, { me: 1, mirror: !shared && !!G.mirror, swap: !shared && !!(G.mirror || G.swap) }];
     // 한 폰 둘이서 + 게임이 세로 배치를 지원하면 폰을 세로로
     port = mode === 'local' && !!G.local;
     show('play'); $('play').classList.toggle('needland', !port); $('play').classList.toggle('needport', port); modal('result', false);
@@ -204,7 +204,8 @@
     tryLandscape(port);
     resize();
     var locals = mode === 'local' ? [{ p: 0, side: 'all' }, { p: 1, side: 'all' }] : [{ p: online ? me : 0, side: 'all' }];
-    Input.setup(cv, G, locals, function (x, y) {
+    Input.setup(cv, G, locals, function (x, y, p) {
+      if (split && shared) { var P = toPhys(x, y, p); return { x: fld.cx + (fld.h - fld.oy - P.y) / fld.sc, y: fld.cy + (P.x - fld.ox) / fld.sc }; }
       if (split) return { x: (x - half.ox) / half.sc + half.cx, y: (y - half.oy) / half.sc + half.cy };
       return { x: (x - offX) / scale, y: (y - offY) / scale };
     }, split ? splitRegions : null);
@@ -229,6 +230,16 @@
     if (v.mirror) { o.dx = -o.dx; o.tx = W - o.tx; }
     return o;
   }
+  // 한 폰 둘이서 입력: 경기장을 돌려 그렸으면 스틱 방향도 돌림 (손가락 위치는 이미 경기장 좌표)
+  function convL(inp, p) {
+    var o = convV(inp, views[p]);
+    if (shared) { var dx = o.dx, dy = o.dy; if (p === 0) { o.dx = -dy; o.dy = dx; } else { o.dx = dy; o.dy = -dx; } }
+    return o;
+  }
+  function toPhys(x, y, p) {
+    var r = splitRegions()[p];
+    return r.rot ? { x: r.x + r.w - x, y: r.y + r.h - y } : { x: x + r.x, y: y + r.y };
+  }
   function splitRegions() {
     var w = cv.clientWidth || innerWidth, h = cv.clientHeight || innerHeight, hh = h / 2;
     return [{ x: 0, y: hh, w: w, h: hh, rot: 0 }, { x: 0, y: 0, w: w, h: hh, rot: 1 }];
@@ -241,7 +252,7 @@
   function playEv(st) { if (st.ev && st.ev.length) { st.ev.forEach(function (e) { SFX.play(e); }); st.ev = []; } }
   function tick() {
     if (mode === 'solo') { G.step(s, [conv(Input.get(0)), aiInput()]); playEv(s); }
-    else if (mode === 'local') { G.step(s, [convV(Input.get(0), views[0]), convV(Input.get(1), views[1])]); playEv(s); }
+    else if (mode === 'local') { G.step(s, [convL(Input.get(0), 0), convL(Input.get(1), 1)]); playEv(s); }
     else if (mode === 'host') {
       var mine = conv(Input.get(0));
       G.step(s, [mine, remoteInp]); playEv(s);
@@ -314,7 +325,11 @@
     scale = Math.min(w / W, h / H); offX = (w - W * scale) / 2; offY = (h - H * scale) / 2;
     var hh = h / 2;
     half.cx = 0; half.cy = 0;
-    if (G && G.local && mode === 'local') {
+    if (G && G.local && G.local.shared && mode === 'local') {
+      // 경기장 하나를 세로로 돌려 화면 가득 (1번 쪽이 아래, 2번 쪽이 위)
+      var cs = G.local.crop; fld.cx = cs[0]; fld.cy = cs[1]; fld.cw = cs[2]; fld.ch = cs[3];
+      fld.sc = Math.min(w / cs[3], h / cs[2]); fld.ox = (w - cs[3] * fld.sc) / 2; fld.oy = (h - cs[2] * fld.sc) / 2; fld.h = h;
+    } else if (G && G.local && mode === 'local') {
       // 세로 폰: 반쪽마다 경기장을 가운데선 쪽에 크게, 조작부는 바깥 끝
       var c = G.local.crop; half.cx = c[0]; half.cy = c[1];
       half.sc = Math.min(w / c[2], (hh - Math.max(130, hh * 0.3)) / c[3]); half.ox = (w - c[2] * half.sc) / 2; half.oy = 0; half.cw = c[2]; half.ch = c[3];
@@ -326,7 +341,25 @@
     if (!s || !G) return;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.fillStyle = '#0b1020'; ctx.fillRect(0, 0, cv.width, cv.height);
-    if (split) {
+    if (split && shared) {
+      var rg2 = splitRegions();
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.translate(fld.ox, fld.h - fld.oy); ctx.rotate(-Math.PI / 2); ctx.scale(fld.sc, fld.sc); ctx.translate(-fld.cx, -fld.cy);
+      ctx.save(); ctx.beginPath(); ctx.rect(fld.cx, fld.cy, fld.cw, fld.ch); ctx.clip();
+      HUDQ = [];
+      G.render(ctx, s, { me: -1, mirror: false, swap: false, field: true });
+      var q = HUDQ; HUDQ = null;
+      ctx.restore();
+      for (var k2 = 0; k2 < 2; k2++) {
+        var r2 = rg2[k2], kk = Math.min(r2.w / 700, r2.h / 340);
+        q.forEach(function (it) {
+          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+          if (r2.rot) { ctx.translate(r2.x + r2.w, r2.y + r2.h); ctx.rotate(Math.PI); } else ctx.translate(r2.x, r2.y);
+          if (it[0] === 'score') { ctx.translate(r2.w / 2 - W / 2 * kk, Math.min((Math.min(W, fld.cx + fld.cw) - (fld.cx + fld.cw / 2)) * fld.sc + 4, r2.h - 80 * kk)); ctx.scale(kk, kk); scoreHud(ctx, { me: k2, swap: k2 === 1 }, it[1], it[2], it[3]); }
+          else { ctx.translate(r2.w / 2 - W / 2 * kk, r2.h * 0.42 - H / 2 * kk); ctx.scale(kk, kk); banner(ctx, it[1], it[2]); }
+        });
+      }
+    } else if (split) {
       var rg = splitRegions();
       for (var k = 0; k < 2; k++) {
         var r = rg[k];
