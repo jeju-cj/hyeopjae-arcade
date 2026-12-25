@@ -115,20 +115,19 @@
     }
     if (bd.stuck > 0) { ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.fillRect(x0, 110, BW, H - 110); }
     // 위쪽: 캐릭터와 점수
-    ctx.save(); ctx.translate(x0 + 50, 70); ctx.rotate(upr(view, p));
+    ctx.save(); ctx.translate(p ? x0 + BW - 50 : x0 + 50, 70); ctx.rotate(upr(view, p));
     drawChar(ctx, p, 0, 0, 26, { noShadow: true, t: s.t, anim: s.over > -2 ? (s.over === p ? 'win' : 'hurt') : bd.stuck > 0.3 ? 'hurt' : bd.hammer ? 'swing' : 'idle', frame: bd.hammer ? 1 : null });
     ctx.restore();
-    txt(ctx, s.sc[p] + '점', x0 + 120, 64, 30, CHAR[p].light, 'left');
-    if (bd.combo >= 3) txt(ctx, bd.combo + '연속!', x0 + 120, 94, 14, '#ffe08a', 'left', false);
+    txt(ctx, s.sc[p] + '점', p ? x0 + BW - 120 : x0 + 120, 64, 30, CHAR[p].light, p ? 'right' : 'left');
+    if (bd.combo >= 3) txt(ctx, bd.combo + '연속!', p ? x0 + BW - 120 : x0 + 120, 94, 14, '#ffe08a', p ? 'right' : 'left', false);
+    txt(ctx, Math.ceil(s.time) + '초', p ? x0 + 40 : x0 + BW - 40, 64, 18, s.time <= FEVER ? '#ffd24a' : 'rgba(255,255,255,0.8)');
     s.fx.forEach(function (f) { if (f.p !== p) return; ctx.globalAlpha = Math.min(1, f.t * 2.5); txtOutline(ctx, f.txt, f.x, f.y - (1 - f.t) * 30, 22, f.c); ctx.globalAlpha = 1; });
   }
   function render(ctx, s, view) {
     ctx.fillStyle = '#2b3a1f'; ctx.fillRect(0, 0, W, H);
     drawBoard(ctx, s, 0, view); drawBoard(ctx, s, 1, view);
     var fv = s.time <= FEVER && s.over < -1;
-    ctx.fillStyle = 'rgba(20,24,46,0.8)'; rrect(ctx, W / 2 - 36, 30, 72, 40, 18); ctx.fill();
-    txt(ctx, Math.ceil(s.time) + '', W / 2, 51, 22, fv ? (Math.floor(s.t * 6) % 2 ? '#ffd24a' : '#ff6b6b') : '#fff');
-    if (fv) txt(ctx, '점수 2배!', W / 2, 88, 13, '#ffd24a');
+    if (fv) txt(ctx, '점수 2배!', W / 2, 60, 13, '#ffd24a');
     if (s.feverMsg > 0 && s.over < -1) banner(ctx, '마지막 15초!', '두더지가 빨라지고 점수 2배');
     if (s.start > 0 && s.over < -1) banner(ctx, '두더지 잡기 대결', '같은 두더지를 누가 먼저? 하르방은 때리면 -2, 보라는 상대 구멍에 진흙!');
     if (s.over > -2) banner(ctx, s.msg, s.sc[0] + ' : ' + s.sc[1]);
