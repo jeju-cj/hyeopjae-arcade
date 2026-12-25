@@ -57,6 +57,7 @@ button{font:inherit;color:inherit;border:0;cursor:pointer}
 .rotate{position:absolute;inset:0;background:#14182e;display:none;align-items:center;justify-content:center;text-align:center;font-size:48px;z-index:9}
 .rotate p{font-size:18px;margin-top:10px}
 @media (orientation:portrait){#play.needland .rotate{display:flex}}
+@media (orientation:landscape){#play.needport .rotate{display:flex}}
 .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#000c;padding:10px 16px;border-radius:12px;font-size:14px;opacity:0;transition:opacity .3s;pointer-events:none;z-index:40;max-width:90%;text-align:center}
 .toast.on{opacity:1}
 

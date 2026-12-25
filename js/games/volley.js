@@ -243,6 +243,18 @@
     for (var i = 1; i <= n; i++) { var g = moveBall(b); out.push({ x: b.x, y: b.y, vy: b.vy, i: i, g: g }); if (g) break; }
     return out;
   }
+  // 강타 6가지 길 중 상대에게서 가장 먼 곳에 떨어지는 길
+  function aimAway(s, p) {
+    var op = s.pl[1 - p], f = fwd(p), best = null, bd = -1;
+    for (var xd = 0; xd < 2; xd++) for (var yd = -1; yd <= 1; yd++) {
+      var sp = (xd + 1) * 10, b = { x: s.ball.x, y: s.ball.y, vx: s.ball.x < NETX ? sp : -sp, vy: sp * yd * 2 };
+      var n = 0; while (!moveBall(b) && n < 80) n++;
+      if (mine(p, b.x)) continue;
+      var d = Math.abs(b.x - op.x) - (n > 30 ? 40 : 0); // 오래 떠 있으면 받기 쉬움
+      if (d > bd) { bd = d; best = [xd ? f : 0, yd]; }
+    }
+    return best;
+  }
   function jumpY(i) { return PGY - (P_JUMP * i - i * (i - 1) / 2); } // 점프 i틱 뒤 높이
   function ai(s, p, mem) {
     var o = s.pl[p], f = fwd(p), inp = emptyInput(), lvl = mem.lvl || 1;
@@ -255,9 +267,11 @@
     var key = s.rally + ':' + s.sc[0] + ':' + s.sc[1];
     if (mem.key !== key) {
       mem.key = key;
+      var L = lvl < 0.85 ? 0 : lvl < 1.15 ? 1 : 2;
       mem.off = 4 + rnd(rs) * 18;            // 공보다 얼마나 뒤에서 받을지 (길이 조절)
-      mem.att = rnd(rs) < 0.3 + 0.4 * lvl;   // 이번엔 때리러 갈지
-      mem.err = (rnd(rs) - 0.5) * 2 * (s.ball.pw ? 14 : 7) * (1.45 - lvl * 0.6); // 읽기 실수
+      mem.att = rnd(rs) < [0.35, 0.6, 0.85][L];   // 이번엔 때리러 갈지
+      mem.smart = rnd(rs) < [0.1, 0.5, 0.9][L];   // 상대가 없는 쪽으로 노릴지
+      mem.err = (rnd(rs) - 0.5) * 2 * (s.ball.pw ? 14 : 7) * [1.7, 1.0, 0.45][L]; // 읽기 실수
       mem.kind = rnd(rs);
       mem.goal = false;
     }
@@ -287,6 +301,7 @@
         var nearNet = Math.abs(o.x - NETX) < 110, r = mem.kind;
         dy = nearNet ? (r < 0.55 ? 1 : r < 0.8 ? 0 : -1) : (r < 0.3 ? 1 : r < 0.7 ? 0 : -1);
         dx = r > 0.25 ? f : 0;
+        if (mem.smart) { var bestA = aimAway(s, p); if (bestA) { dx = bestA[0]; dy = bestA[1]; } }
       }
     }
     // 다이빙: 서서는 못 닿을 때
@@ -305,6 +320,7 @@
   GAMES.push({
     id: 'volley', name: '배구 대결', sub: '협재 해변에서 한 판', color: '#2bb3c9',
     controls: 'stick', mirror: true, labels: { a: '점프', b: '강타' },
+    local: { crop: [X0 - 6, 0, CW * K + 12, H] }, // 한 폰 둘이서: 세로 폰, 코트만 크게
     help: '좌우로 움직이고 점프(또는 위로 밀기)! 공은 몸에 맞은 자리에 따라 옆으로 튀어요. 공중에서 강타를 누르면 스파이크예요. 강타와 함께 앞·뒤로 밀면 멀리 세게, 아래로 밀면 내리꽂고, 위로 밀면 높이 띄워요. 땅에서 좌우로 밀며 강타를 누르면 몸을 날려 받는데, 그 뒤엔 잠깐 엎드려 있어요. 15점 먼저 내면 이겨요.',
     create: create, step: step, render: render, ai: ai, result: result
   });

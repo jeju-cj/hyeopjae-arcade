@@ -4,7 +4,7 @@
   var $ = function (id) { return document.getElementById(id); };
   var cv = $('cv'), ctx = cv.getContext('2d');
   var G = null, s = null, mode = null, level = 1, me = 0, view = { me: 0, mirror: false, swap: false };
-  var split = false, views = [], half = { sc: 1, ox: 0, oy: 0 }, running = false, acc = 0, last = 0, aiMem = {}, aiQ = [], frameNo = 0, scale = 1, offX = 0, offY = 0, dpr = 1;
+  var port = false, split = false, views = [], half = { sc: 1, ox: 0, oy: 0 }, running = false, acc = 0, last = 0, aiMem = {}, aiQ = [], frameNo = 0, scale = 1, offX = 0, offY = 0, dpr = 1;
   // 온라인
   var remoteInp = emptyInput(), lastSeq = 0, seq = 0, hist = [], hostInp = emptyInput(), waitingReady = false, gotSnap = false;
   var myAgain = false, peerAgain = false, pingT = 0, lat = 0, inRoom = false;
@@ -197,12 +197,15 @@
     // 한 폰 둘이서: 화면을 위아래로 나눠 마주 앉음. 아래 = 1번 사람, 위 = 2번 사람(180도 돌려서, 내 쪽이 왼쪽에 오게)
     split = mode === 'local';
     views = [{ me: 0, mirror: false, swap: false }, { me: 1, mirror: !!G.mirror, swap: !!(G.mirror || G.swap) }];
-    show('play'); $('play').classList.add('needland'); modal('result', false);
-    tryLandscape();
+    // 한 폰 둘이서 + 게임이 세로 배치를 지원하면 폰을 세로로
+    port = mode === 'local' && !!G.local;
+    show('play'); $('play').classList.toggle('needland', !port); $('play').classList.toggle('needport', port); modal('result', false);
+    $('rotate').querySelector('p').textContent = port ? '폰을 세로로 세우고 마주 앉아요' : '폰을 가로로 돌려 주세요';
+    tryLandscape(port);
     resize();
     var locals = mode === 'local' ? [{ p: 0, side: 'all' }, { p: 1, side: 'all' }] : [{ p: online ? me : 0, side: 'all' }];
     Input.setup(cv, G, locals, function (x, y) {
-      if (split) return { x: (x - half.ox) / half.sc, y: (y - half.oy) / half.sc };
+      if (split) return { x: (x - half.ox) / half.sc + half.cx, y: (y - half.oy) / half.sc + half.cy };
       return { x: (x - offX) / scale, y: (y - offY) / scale };
     }, split ? splitRegions : null);
     $('netInfo').textContent = '';
@@ -212,11 +215,11 @@
   }
   function startMatch(seed) { prepareMatch(seed); }
   function stopMatch() { running = false; Input.clear(); }
-  function tryLandscape() {
+  function tryLandscape(port) {
     try {
       var el = document.documentElement;
       if (!document.fullscreenElement && el.requestFullscreen && /Android|Mobi/i.test(navigator.userAgent)) {
-        el.requestFullscreen({ navigationUI: 'hide' }).then(function () { if (screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(function () { }); }).catch(function () { });
+        el.requestFullscreen({ navigationUI: 'hide' }).then(function () { if (screen.orientation && screen.orientation.lock) screen.orientation.lock(port ? 'portrait' : 'landscape').catch(function () { }); }).catch(function () { });
       }
     } catch (e) { }
   }
@@ -309,7 +312,13 @@
     var w = cv.clientWidth || innerWidth, h = cv.clientHeight || innerHeight;
     cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
     scale = Math.min(w / W, h / H); offX = (w - W * scale) / 2; offY = (h - H * scale) / 2;
-    var hh = h / 2; half.sc = Math.min(w / W, hh / H); half.ox = (w - W * half.sc) / 2; half.oy = (hh - H * half.sc) / 2;
+    var hh = h / 2;
+    half.cx = 0; half.cy = 0;
+    if (G && G.local && mode === 'local') {
+      // 세로 폰: 반쪽마다 경기장을 가운데선 쪽에 크게, 조작부는 바깥 끝
+      var c = G.local.crop; half.cx = c[0]; half.cy = c[1];
+      half.sc = Math.min(w / c[2], (hh - Math.max(130, hh * 0.3)) / c[3]); half.ox = (w - c[2] * half.sc) / 2; half.oy = 0; half.cw = c[2]; half.ch = c[3];
+    } else { half.sc = Math.min(w / W, hh / H); half.ox = (w - W * half.sc) / 2; half.oy = (hh - H * half.sc) / 2; half.cw = W; half.ch = H; }
     Input.relayout();
   }
   window.addEventListener('resize', function () { if ($('play').classList.contains('on')) resize(); });
@@ -323,8 +332,8 @@
         var r = rg[k];
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
         if (r.rot) { ctx.translate(r.x + r.w, r.y + r.h); ctx.rotate(Math.PI); } else ctx.translate(r.x, r.y);
-        ctx.translate(half.ox, half.oy); ctx.scale(half.sc, half.sc);
-        ctx.save(); ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.clip();
+        ctx.translate(half.ox, half.oy); ctx.scale(half.sc, half.sc); ctx.translate(-half.cx, -half.cy);
+        ctx.save(); ctx.beginPath(); ctx.rect(half.cx, half.cy, half.cw, half.ch); ctx.clip();
         G.render(ctx, s, views[k]);
         ctx.restore();
       }
