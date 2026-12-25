@@ -69,48 +69,48 @@
   }
   function result(s) { return s.over > -2 && s.overT > 1.2 ? { winner: s.over } : null; }
 
+  var U = 4, HS = {};
+  function hs(key, w, h, fn) { if (!HS[key]) { var g = new PIX.Grid(w, h); fn(g); HS[key] = g.toCanvas(); } return HS[key]; }
+  function rinkPainter(c, w, h) { // 에어하키 판 (1/4 크기)
+    var l = Math.round(L / U), t = Math.round(T / U), r = Math.round(R / U), b = Math.round(B / U), cx = Math.round(W / 2 / U), cy = Math.round(CY / U);
+    c.fillStyle = '#1d2b4f'; c.fillRect(0, 0, w, h);
+    for (var y = 0; y < h; y += 2) for (var x = (y / 2) % 2; x < w; x += 2) { c.fillStyle = '#22325a'; c.fillRect(x, y, 1, 1); }
+    c.fillStyle = '#c86a10'; c.fillRect(l - 4, t - 4, r - l + 8, b - t + 8); c.fillStyle = '#ff9a1f'; c.fillRect(l - 4, t - 4, r - l + 8, 2); c.fillRect(l - 4, t - 4, 2, b - t + 8);
+    c.fillStyle = '#e8432f'; c.fillRect(l - 3, t - 3, 1, 1); c.fillRect(r + 2, b + 2, 1, 1);
+    for (var y2 = t; y2 < b; y2++) { c.fillStyle = y2 < t + (b - t) * 0.5 ? '#eaf6ff' : '#dcf0fb'; c.fillRect(l, y2, r - l, 1); }
+    for (var y3 = t + 3; y3 < b; y3 += 6) for (var x3 = l + 4; x3 < r; x3 += 7) { c.fillStyle = '#b9d9ee'; c.fillRect(x3, y3, 1, 1); }
+    c.fillStyle = '#ef7a72'; c.fillRect(cx, t, 1, b - t);
+    for (var a = 0; a < 64; a++) { var an = a / 64 * Math.PI * 2; c.fillRect(Math.round(cx + Math.cos(an) * 17), Math.round(cy + Math.sin(an) * 17), 1, 1); }
+    c.fillStyle = '#7f9fe0';
+    for (var a2 = 0; a2 < 48; a2++) { var an2 = -Math.PI / 2 + a2 / 47 * Math.PI; c.fillRect(Math.round(l + Math.cos(an2) * 27), Math.round(cy + Math.sin(an2) * 27), 1, 1); c.fillRect(Math.round(r - Math.cos(an2) * 27), Math.round(cy + Math.sin(an2) * 27), 1, 1); }
+    c.fillStyle = '#0f1630'; var gh = Math.round(GH / U); c.fillRect(l - 4, cy - gh / 2, 4, gh); c.fillRect(r, cy - gh / 2, 4, gh);
+  }
+  function puckSpr() { return hs('puck', 12, 12, function (g) { g.ell(6, 6, 5.6, 5.6, function (x, y, nx, ny) { var d = nx * nx + ny * ny; if (d > 0.62) return '#ff8a1a'; var an = Math.atan2(ny, nx), k = Math.floor((an + Math.PI) / (Math.PI / 4)); return d < 0.05 ? '#fff3cf' : k % 2 ? '#ffd39a' : '#ffbe6a'; }); g.outline('#7a3a08'); }); }
+  function malletSpr(p) { var C = CHAR[p]; return hs('m' + C.id + p, 18, 18, function (g) { g.ell(9, 9, 8.6, 8.6, function (x, y, nx, ny) { var d = nx * nx + ny * ny; return d > 0.7 ? C.dark : d > 0.5 ? PIX.hex(C.dark, -0.2) : nx < -0.2 && ny < -0.2 ? C.light : C.color; }); g.outline('#151a28'); }); }
   function drawWorld(ctx, s, view) {
-    ctx.fillStyle = '#1d2b4f'; ctx.fillRect(0, 0, W, H);
     ctx.save(); if (s.shake > 0) ctx.translate(Math.sin(s.t * 90) * 8 * s.shake / 0.3, Math.cos(s.t * 70) * 5 * s.shake / 0.3);
-    // 테이블
-    ctx.fillStyle = '#ff9a1f'; rrect(ctx, L - 14, T - 14, R - L + 28, B - T + 28, 30); ctx.fill();
-    var g = ctx.createLinearGradient(0, T, 0, B); g.addColorStop(0, '#eaf7ff'); g.addColorStop(1, '#cfe9f8');
-    ctx.fillStyle = g; rrect(ctx, L, T, R - L, B - T, 20); ctx.fill();
-    ctx.fillStyle = 'rgba(80,140,200,0.12)';
-    for (var x = L + 20; x < R; x += 30) for (var y = T + 15; y < B; y += 30) { ctx.beginPath(); ctx.arc(x, y, 1.6, 0, 7); ctx.fill(); }
-    ctx.strokeStyle = 'rgba(232,67,58,0.55)'; ctx.lineWidth = 4;
-    ctx.beginPath(); ctx.moveTo(W / 2, T); ctx.lineTo(W / 2, B); ctx.stroke();
-    ctx.beginPath(); ctx.arc(W / 2, CY, 70, 0, 7); ctx.stroke();
-    ctx.strokeStyle = 'rgba(58,111,216,0.5)';
-    ctx.beginPath(); ctx.arc(L, CY, 110, -Math.PI / 2, Math.PI / 2); ctx.stroke();
-    ctx.beginPath(); ctx.arc(R, CY, 110, Math.PI / 2, Math.PI * 1.5); ctx.stroke();
-    // 골문
-    ctx.fillStyle = '#16203d';
-    ctx.fillRect(L - 14, CY - GH / 2, 16, GH); ctx.fillRect(R - 2, CY - GH / 2, 16, GH);
+    PIX.blit(ctx, PIX.lowres('rink', W, H, U, rinkPainter), 0, 0, W, H);
     if (s.flash > 0) {
       ctx.fillStyle = 'rgba(255,220,80,' + s.flash + ')';
-      if (s.lastGoal === 1) ctx.fillRect(L - 14, CY - GH / 2, 30, GH); else ctx.fillRect(R - 16, CY - GH / 2, 30, GH);
+      if (s.lastGoal === 1) ctx.fillRect(L - 16, CY - GH / 2, 32, GH); else ctx.fillRect(R - 16, CY - GH / 2, 32, GH);
     }
     // 퍽 꼬리
-    for (var t = 0; t < s.trail.length; t++) { ctx.fillStyle = 'rgba(255,150,40,' + (t / s.trail.length * 0.3) + ')'; ctx.beginPath(); ctx.arc(s.trail[t][0], s.trail[t][1], KR * (t / s.trail.length), 0, 7); ctx.fill(); }
+    for (var t = 0; t < s.trail.length; t++) { var tk = t / s.trail.length, ts = Math.round(KR * tk * 1.4 / U) * U; ctx.fillStyle = 'rgba(255,150,40,' + (tk * 0.4) + ')'; ctx.fillRect(Math.round(s.trail[t][0] / U) * U - ts / 2, Math.round(s.trail[t][1] / U) * U - ts / 2, ts, ts); }
     // 퍽 (귤 단면)
     var k = s.pk;
-    ctx.fillStyle = 'rgba(0,0,0,0.18)'; ctx.beginPath(); ctx.arc(k.x + 3, k.y + 5, KR, 0, 7); ctx.fill();
-    ctx.fillStyle = '#ff8a1a'; ctx.beginPath(); ctx.arc(k.x, k.y, KR, 0, 7); ctx.fill();
-    ctx.fillStyle = '#ffd39a'; ctx.beginPath(); ctx.arc(k.x, k.y, KR - 4, 0, 7); ctx.fill();
-    ctx.strokeStyle = '#ffb04a'; ctx.lineWidth = 2;
-    for (var a = 0; a < 8; a++) { ctx.beginPath(); ctx.moveTo(k.x, k.y); ctx.lineTo(k.x + Math.cos(a * 0.785) * (KR - 4), k.y + Math.sin(a * 0.785) * (KR - 4)); ctx.stroke(); }
+    ctx.fillStyle = 'rgba(0,0,0,0.18)'; ctx.beginPath(); ctx.arc(k.x + 4, k.y + 6, KR, 0, 7); ctx.fill();
+    PIX.blit(ctx, puckSpr(), Math.round(k.x - KR - 2), Math.round(k.y - KR - 2), KR * 2 + 4, KR * 2 + 4);
     // 채
     for (var p = 0; p < 2; p++) {
       var d = s.pd[p], c = CHAR[p];
-      ctx.fillStyle = 'rgba(0,0,0,0.2)'; ctx.beginPath(); ctx.arc(d.x + 4, d.y + 6, PR, 0, 7); ctx.fill();
-      ctx.fillStyle = c.dark; ctx.beginPath(); ctx.arc(d.x, d.y, PR, 0, 7); ctx.fill();
-      ctx.fillStyle = c.color; ctx.beginPath(); ctx.arc(d.x, d.y, PR - 6, 0, 7); ctx.fill();
-      ctx.save(); ctx.translate(d.x, d.y); ctx.rotate(upr(view, p)); drawChar(ctx, p, 0, 2, PR * 0.55, { noShadow: true, face: p ? -1 : 1 }); ctx.restore();
+      void c; ctx.fillStyle = 'rgba(0,0,0,0.2)'; ctx.beginPath(); ctx.arc(d.x + 5, d.y + 7, PR, 0, 7); ctx.fill();
+      PIX.blit(ctx, malletSpr(p), Math.round(d.x - PR - 2), Math.round(d.y - PR - 2), PR * 2 + 4, PR * 2 + 4);
+      ctx.save(); ctx.translate(d.x, d.y); ctx.rotate(upr(view, p)); drawChar(ctx, p, 0, 2, PR * 0.55, { noShadow: true, face: p ? -1 : 1, anim: s.over > -2 ? (s.over === p ? 'win' : 'hurt') : s.flash > 0.2 ? (s.lastGoal === p ? 'win' : 'hurt') : 'idle', t: s.t }); ctx.restore();
     }
     if (s.hitT > 0) { // 세게 맞으면 불꽃
       ctx.strokeStyle = 'rgba(255,230,120,' + s.hitT * 5 + ')'; ctx.lineWidth = 4;
-      for (var sp = 0; sp < 6; sp++) { var an = sp * 1.047 + s.hitX; ctx.beginPath(); ctx.moveTo(s.hitX + Math.cos(an) * 10, s.hitY + Math.sin(an) * 10); ctx.lineTo(s.hitX + Math.cos(an) * (16 + (0.18 - s.hitT) * 160), s.hitY + Math.sin(an) * (16 + (0.18 - s.hitT) * 160)); ctx.stroke(); }
+      ctx.fillStyle = 'rgba(255,240,140,' + Math.min(1, s.hitT * 6) + ')';
+      for (var sp = 0; sp < 8; sp++) { var an = sp * 0.785, rr = 16 + (0.18 - s.hitT) * 160; ctx.fillRect(Math.round((s.hitX + Math.cos(an) * rr) / U) * U, Math.round((s.hitY + Math.sin(an) * rr) / U) * U, U * 2, U * 2); }
     }
     ctx.restore();
   }
