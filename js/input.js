@@ -35,11 +35,11 @@ var Input = (function () {
         var bx, by;
         if (ch > cw * 1.15) { // 거의 네모난 화면(폴드 등): 스틱 옆 안쪽에 버튼
           bx = SR ? ex - rad2 - bb - 26 : ex + rad2 + bb + 26; by = ch - bb - 22;
-          layout.push({ pl: pl, type: 'btn', key: 'a', x: bx, y: by, r: bb, label: game.labels.a });
+          if (game.labels.a) layout.push({ pl: pl, type: 'btn', key: 'a', x: bx, y: by, r: bb, label: game.labels.a });
           if (game.labels.b) layout.push({ pl: pl, type: 'btn', key: 'b', x: bx + (SR ? -bb * 0.6 : bb * 0.6), y: by - bb * 2.2, r: bb * 0.85, label: game.labels.b });
         } else { // 가로로 긴 폰: 화면 끝에 세로로 (스틱 위에 버튼)
           bx = SR ? cw - bb - 14 : bb + 14; by = ch - rad2 * 2 - 36 - bb;
-          layout.push({ pl: pl, type: 'btn', key: 'a', x: bx, y: by, r: bb, label: game.labels.a });
+          if (game.labels.a) layout.push({ pl: pl, type: 'btn', key: 'a', x: bx, y: by, r: bb, label: game.labels.a });
           if (game.labels.b) layout.push({ pl: pl, type: 'btn', key: 'b', x: bx + (SR ? -bb * 0.9 : bb * 0.9), y: by - bb * 2.1, r: bb * 0.85, label: game.labels.b });
         }
       } else if (game.controls === 'drag' && pl.reg.side) {
@@ -49,7 +49,7 @@ var Input = (function () {
         var sz = solo ? { x0: 0, x1: cw * 0.5 } : (R ? { x0: x0 + w * 0.42, x1: x1 } : { x0: x0, x1: x0 + w * 0.58 });
         layout.push({ pl: pl, type: 'stick', rad: regs ? clamp(cw * 0.12, 40, 64) : clamp(Math.min(cw, ch) * 0.09, 34, 70), x0: sz.x0, x1: sz.x1, hx: regs ? Math.max(cw * 0.15, clamp(cw * 0.12, 40, 64) + 14) : solo ? cw * 0.14 : (R ? x1 - w * 0.22 : x0 + w * 0.22), hy: regs ? ch - clamp(cw * 0.12, 40, 64) - 26 : ch - clamp(ch * 0.24, 70, 130) });
         var ax = solo ? cw - br * 1.6 : (R ? x0 + br * 1.5 : x1 - br * 1.5), ay = ch - br * 1.6;
-        layout.push({ pl: pl, type: 'btn', key: 'a', x: ax, y: ay, r: br, label: game.labels.a });
+        if (game.labels.a) layout.push({ pl: pl, type: 'btn', key: 'a', x: ax, y: ay, r: br, label: game.labels.a });
         if (game.labels.b) layout.push({ pl: pl, type: 'btn', key: 'b', x: solo ? ax - br * 2.4 : ax, y: solo ? ay + br * 0.35 : ay - br * 2.3, r: bs, label: game.labels.b });
       } else if (game.controls === 'blocks') {
         // 십자 방향키: ◀ ▶ 옮기기, ▲ 회전, ▼ 누르는 동안 빨리 내리기 + 따로 뚝(한 번에 떨어뜨리기)
