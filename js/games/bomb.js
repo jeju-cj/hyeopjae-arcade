@@ -87,7 +87,7 @@
     }
   }
   function explode(s, b) {
-    ev(s, 'boom');
+    ev(s, 'boom'); s.shake = 0.16;
     var cells = [[b.x, b.y]];
     [[1, 0], [-1, 0], [0, 1], [0, -1]].forEach(function (d) {
       for (var r = 1; r <= b.range; r++) {
@@ -98,6 +98,9 @@
         cells.push([x, y]);
         if (v === CRATE) {
           s.map[idx(x, y)] = EMPTY;
+          // 상자 조각
+          if (!s.bits) s.bits = [];
+          for (var bi = 0; bi < 6; bi++) s.bits.push({ x: x + 0.5, y: y + 0.5, vx: (rnd(s) - 0.5) * 6, vy: (rnd(s) - 0.5) * 6, t: 0.5 });
           var roll = rnd(s);
           if (roll < 0.14) s.items[idx(x, y)] = 'f'; else if (roll < 0.26) s.items[idx(x, y)] = 'b'; else if (roll < 0.34) s.items[idx(x, y)] = 's';
           s.items['n' + idx(x, y)] = 1; // 이번 폭발로 막 나온 아이템은 남김
@@ -178,6 +181,8 @@
   }
   function tickFx(s) {
     for (var i = s.flames.length - 1; i >= 0; i--) { s.flames[i].t -= DT; if (s.flames[i].t <= 0) s.flames.splice(i, 1); }
+    s.shake = Math.max(0, (s.shake || 0) - DT);
+    if (s.bits) for (var j = s.bits.length - 1; j >= 0; j--) { var q = s.bits[j]; q.x += q.vx * DT; q.y += q.vy * DT; q.vx *= 0.9; q.vy *= 0.9; q.t -= DT; if (q.t <= 0) s.bits.splice(j, 1); }
     s.pl.forEach(function (o) { if (!o.alive) o.deadT += DT; });
   }
   function result(s) { return s.over > -2 && s.overT > 1.5 ? { winner: s.over } : null; }
@@ -198,6 +203,7 @@
   }
   function render(ctx, s, view) {
     ctx.fillStyle = '#26303f'; ctx.fillRect(0, 0, W, H);
+    ctx.save(); if (s.shake > 0) ctx.translate(Math.sin(s.t * 95) * 6 * s.shake / 0.16, Math.cos(s.t * 77) * 4 * s.shake / 0.16);
     ctx.fillStyle = '#2f3b2a'; rrect(ctx, OX - 10, OY - 10, CW * CS + 20, CH * CS + 20, 14); ctx.fill();
     for (var y = 0; y < CH; y++) for (var x = 0; x < CW; x++) {
       var px = OX + x * CS, py = OY + y * CS, v = s.map[idx(x, y)];
@@ -239,6 +245,8 @@
       if (o.stun > 0) for (var st = 0; st < 3; st++) { var an = s.t * 6 + st * 2.1; txt(ctx, '★', px2 + Math.cos(an) * 16, py2 - 26 + Math.sin(an) * 5, 11, '#ffe08a'); }
       if (view.me === p) { ctx.fillStyle = '#ffe08a'; ctx.beginPath(); ctx.moveTo(px2 - 6, py2 - 34); ctx.lineTo(px2 + 6, py2 - 34); ctx.lineTo(px2, py2 - 27); ctx.fill(); }
     }
+    if (s.bits) s.bits.forEach(function (q) { ctx.fillStyle = 'rgba(214,150,70,' + q.t * 2 + ')'; ctx.fillRect(OX + q.x * CS - 4, OY + q.y * CS - 4, 8, 8); });
+    ctx.restore();
     if (view.field) { // 한 폰 둘이서: 지도만, 점수는 따로
       scoreHud(ctx, view, s.wins[0], s.wins[1], s.round + '라운드 · ' + ROUNDS + '승 먼저');
       if (s.start > 0 && s.over < -1) banner(ctx, s.round + '라운드', '상대 불꽃에 닿으면 쓰러져요');
@@ -265,9 +273,10 @@
   }
 
   // ---------- 컴퓨터 ----------
-  function dangerMap(s, extra) {
+  // 위험한 칸 (내 폭탄·불꽃은 나에게 해롭지 않으니 빼고 셈)
+  function dangerMap(s, extra, me) {
     var d = new Array(CW * CH).fill(99);
-    var list = s.bombs.slice(); if (extra) list.push(extra);
+    var list = s.bombs.filter(function (b) { return b.owner !== me; }); if (extra) list.push(extra);
     list.forEach(function (b) {
       d[idx(b.x, b.y)] = Math.min(d[idx(b.x, b.y)], b.t);
       [[1, 0], [-1, 0], [0, 1], [0, -1]].forEach(function (dd) {
@@ -280,7 +289,7 @@
         }
       });
     });
-    s.flames.forEach(function (f) { d[idx(f.x, f.y)] = 0; });
+    s.flames.forEach(function (f) { if (f.own !== me) d[idx(f.x, f.y)] = 0; });
     return d;
   }
   var DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
@@ -324,7 +333,7 @@
     mem.tg = null;
     mem.wait = (mem.wait || 0) - DT;
     if (mem.wait > 0) return inp;
-    var danger = dangerMap(s), here = idx(cx, cy), path = null;
+    var danger = dangerMap(s, null, p), here = idx(cx, cy), path = null;
     if (danger[here] < 99) {
       path = bfs(s, cx, cy, function (x, y) { return danger[idx(x, y)] >= 99; }, danger, false);
     } else {
@@ -333,7 +342,7 @@
       var ocx = Math.round(op.x), ocy = Math.round(op.y);
       var lineOpp = op.alive && ((ocx === cx && Math.abs(ocy - cy) <= o.range) || (ocy === cy && Math.abs(ocx - cx) <= o.range)) && clearLine(s, cx, cy, ocx, ocy);
       if (mine < o.max && !bombAt(s, cx, cy) && (nearCrate || lineOpp)) {
-        var d2 = dangerMap(s, { x: cx, y: cy, t: 2.4, range: o.range });
+        var d2 = dangerMap(s, null, p);
         var esc = bfs(s, cx, cy, function (x, y) { return d2[idx(x, y)] >= 99; }, d2, false, 6);
         if (esc && esc.length > 1) { mem.an++; inp.an = mem.an; mem.tg = esc[1]; return inp; }
       }

@@ -4,7 +4,7 @@
   var $ = function (id) { return document.getElementById(id); };
   var cv = $('cv'), ctx = cv.getContext('2d');
   var G = null, s = null, mode = null, level = 1, me = 0, view = { me: 0, mirror: false, swap: false };
-  var shared = false, fld = {}, port = false, split = false, views = [], half = { sc: 1, ox: 0, oy: 0 }, running = false, acc = 0, last = 0, aiMem = {}, aiQ = [], frameNo = 0, scale = 1, offX = 0, offY = 0, dpr = 1;
+  var shared = false, fld = {}, port = false, split = false, views = [], half = [{ sc: 1, ox: 0, oy: 0 }, { sc: 1, ox: 0, oy: 0 }], running = false, acc = 0, last = 0, aiMem = {}, aiQ = [], frameNo = 0, scale = 1, offX = 0, offY = 0, dpr = 1;
   // 온라인
   var remoteInp = emptyInput(), lastSeq = 0, seq = 0, hist = [], hostInp = emptyInput(), waitingReady = false, gotSnap = false;
   var myAgain = false, peerAgain = false, pingT = 0, lat = 0, inRoom = false;
@@ -206,7 +206,7 @@
     var locals = mode === 'local' ? [{ p: 0, side: 'all' }, { p: 1, side: 'all' }] : [{ p: online ? me : 0, side: 'all' }];
     Input.setup(cv, G, locals, function (x, y, p) {
       if (split && shared) { var P = toPhys(x, y, p); return { x: fld.cx + (fld.h - fld.oy - P.y) / fld.sc, y: fld.cy + (P.x - fld.ox) / fld.sc }; }
-      if (split) return { x: (x - half.ox) / half.sc + half.cx, y: (y - half.oy) / half.sc + half.cy };
+      if (split) { var hf = half[p]; return { x: (x - hf.ox) / hf.sc + hf.cx, y: (y - hf.oy) / hf.sc + hf.cy }; }
       return { x: (x - offX) / scale, y: (y - offY) / scale };
     }, split ? splitRegions : null);
     $('netInfo').textContent = '';
@@ -324,16 +324,19 @@
     cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
     scale = Math.min(w / W, h / H); offX = (w - W * scale) / 2; offY = (h - H * scale) / 2;
     var hh = h / 2;
-    half.cx = 0; half.cy = 0;
     if (G && G.local && G.local.shared && mode === 'local') {
       // 경기장 하나를 세로로 돌려 화면 가득 (1번 쪽이 아래, 2번 쪽이 위)
       var cs = G.local.crop; fld.cx = cs[0]; fld.cy = cs[1]; fld.cw = cs[2]; fld.ch = cs[3];
       fld.sc = Math.min(w / cs[3], h / cs[2]); fld.ox = (w - cs[3] * fld.sc) / 2; fld.oy = (h - cs[2] * fld.sc) / 2; fld.h = h;
-    } else if (G && G.local && mode === 'local') {
-      // 세로 폰: 반쪽마다 경기장을 가운데선 쪽에 크게, 조작부는 바깥 끝
-      var c = G.local.crop; half.cx = c[0]; half.cy = c[1];
-      half.sc = Math.min(w / c[2], (hh - Math.max(130, hh * 0.3)) / c[3]); half.ox = (w - c[2] * half.sc) / 2; half.oy = 0; half.cw = c[2]; half.ch = c[3];
-    } else { half.sc = Math.min(w / W, hh / H); half.ox = (w - W * half.sc) / 2; half.oy = (hh - H * half.sc) / 2; half.cw = W; half.ch = H; }
+    }
+    half.forEach(function (hf, hp) {
+      hf.cx = 0; hf.cy = 0;
+      if (G && G.local && !G.local.shared && mode === 'local') {
+        // 세로 폰: 반쪽마다 경기장을 가운데선 쪽에 크게, 조작부는 바깥 끝
+        var c = typeof G.local.crop === 'function' ? G.local.crop(hp) : G.local.crop; hf.cx = c[0]; hf.cy = c[1];
+        hf.sc = Math.min(w / c[2], (hh - Math.max(G.local.ctrl || 130, hh * 0.3)) / c[3]); hf.ox = (w - c[2] * hf.sc) / 2; hf.oy = 0; hf.cw = c[2]; hf.ch = c[3];
+      } else { hf.sc = Math.min(w / W, hh / H); hf.ox = (w - W * hf.sc) / 2; hf.oy = (hh - H * hf.sc) / 2; hf.cw = W; hf.ch = H; }
+    });
     Input.relayout();
   }
   window.addEventListener('resize', function () { if ($('play').classList.contains('on')) resize(); });
@@ -365,8 +368,9 @@
         var r = rg[k];
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
         if (r.rot) { ctx.translate(r.x + r.w, r.y + r.h); ctx.rotate(Math.PI); } else ctx.translate(r.x, r.y);
-        ctx.translate(half.ox, half.oy); ctx.scale(half.sc, half.sc); ctx.translate(-half.cx, -half.cy);
-        ctx.save(); ctx.beginPath(); ctx.rect(half.cx, half.cy, half.cw, half.ch); ctx.clip();
+        var hf2 = half[k];
+        ctx.translate(hf2.ox, hf2.oy); ctx.scale(hf2.sc, hf2.sc); ctx.translate(-hf2.cx, -hf2.cy);
+        ctx.save(); ctx.beginPath(); ctx.rect(hf2.cx, hf2.cy, hf2.cw, hf2.ch); ctx.clip();
         G.render(ctx, s, views[k]);
         ctx.restore();
       }

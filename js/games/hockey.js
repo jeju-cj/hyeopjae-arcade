@@ -17,7 +17,7 @@
   function step(s, inp) {
     s.t += DT;
     if (s.over > -2) { s.overT = (s.overT || 0) + DT; return; }
-    s.flash = Math.max(0, s.flash - DT);
+    s.flash = Math.max(0, s.flash - DT); s.shake = Math.max(0, (s.shake || 0) - DT); s.hitT = Math.max(0, (s.hitT || 0) - DT);
     for (var p = 0; p < 2; p++) {
       var d = s.pd[p], i = inp[p], minX = p ? W / 2 + PR : L + PR, maxX = p ? R - PR : W / 2 - PR;
       var ox = d.x, oy = d.y, nx, ny;
@@ -46,7 +46,7 @@
       if (k.x > R - KR && !inGoal) { k.x = R - KR; k.vx = -Math.abs(k.vx) * 0.92; ev(s, 'wall'); }
       if (k.x < L - KR || k.x > R + KR) {
         var scorer = k.x < W / 2 ? 1 : 0;
-        s.sc[scorer]++; s.flash = 0.6; s.lastGoal = scorer; ev(s, 'goal');
+        s.sc[scorer]++; s.flash = 0.6; s.shake = 0.3; s.lastGoal = scorer; ev(s, 'goal');
         if (s.sc[scorer] >= GOAL) { s.over = scorer; s.msg = CHAR[scorer].name + ' 승리!'; ev(s, 'win'); return; }
         reset(s, scorer); return;
       }
@@ -56,7 +56,7 @@
           var ux2 = dx / dd2, uy2 = dy / dd2;
           k.x = d2.x + ux2 * (PR + KR); k.y = d2.y + uy2 * (PR + KR);
           var rvx = k.vx - d2.vx, rvy = k.vy - d2.vy, vn = rvx * ux2 + rvy * uy2;
-          if (vn < 0) { k.vx -= 1.9 * vn * ux2; k.vy -= 1.9 * vn * uy2; ev(s, 'puck'); }
+          if (vn < 0) { k.vx -= 1.9 * vn * ux2; k.vy -= 1.9 * vn * uy2; ev(s, 'puck'); if (-vn > 500) { s.hitT = 0.18; s.hitX = d2.x + ux2 * PR; s.hitY = d2.y + uy2 * PR; } }
           // 채가 공을 벽에 끼우면 밀어냄
           if (k.y < T + KR) k.y = T + KR; if (k.y > B - KR) k.y = B - KR;
         }
@@ -71,6 +71,7 @@
 
   function drawWorld(ctx, s, view) {
     ctx.fillStyle = '#1d2b4f'; ctx.fillRect(0, 0, W, H);
+    ctx.save(); if (s.shake > 0) ctx.translate(Math.sin(s.t * 90) * 8 * s.shake / 0.3, Math.cos(s.t * 70) * 5 * s.shake / 0.3);
     // 테이블
     ctx.fillStyle = '#ff9a1f'; rrect(ctx, L - 14, T - 14, R - L + 28, B - T + 28, 30); ctx.fill();
     var g = ctx.createLinearGradient(0, T, 0, B); g.addColorStop(0, '#eaf7ff'); g.addColorStop(1, '#cfe9f8');
@@ -107,6 +108,11 @@
       ctx.fillStyle = c.color; ctx.beginPath(); ctx.arc(d.x, d.y, PR - 6, 0, 7); ctx.fill();
       ctx.save(); ctx.translate(d.x, d.y); ctx.rotate(upr(view, p)); drawChar(ctx, p, 0, 2, PR * 0.55, { noShadow: true, face: p ? -1 : 1 }); ctx.restore();
     }
+    if (s.hitT > 0) { // 세게 맞으면 불꽃
+      ctx.strokeStyle = 'rgba(255,230,120,' + s.hitT * 5 + ')'; ctx.lineWidth = 4;
+      for (var sp = 0; sp < 6; sp++) { var an = sp * 1.047 + s.hitX; ctx.beginPath(); ctx.moveTo(s.hitX + Math.cos(an) * 10, s.hitY + Math.sin(an) * 10); ctx.lineTo(s.hitX + Math.cos(an) * (16 + (0.18 - s.hitT) * 160), s.hitY + Math.sin(an) * (16 + (0.18 - s.hitT) * 160)); ctx.stroke(); }
+    }
+    ctx.restore();
   }
   function render(ctx, s, view) {
     if (view.field) { // 한 폰 둘이서: 경기장만, 글자는 따로

@@ -414,6 +414,7 @@
   GAMES.push({
     id: 'sky', name: '귤 비행대', sub: '둘이 날며 점수 대결', color: '#1d7fa6',
     controls: 'drag', mirror: false, labels: { b: '폭탄' }, snapEvery: 3,
+    local: { crop: [0, 0, W, H], ctrl: 90 },
     help: '손가락을 화면에 대고 끌면 비행기가 따라 움직이고, 총은 저절로 쏴요. 가운데 흰 점에만 맞지 않으면 돼요. P는 화력, B는 폭탄, 귤 동전은 점수! 위험할 땐 폭탄으로 총알을 지워요. 둘이 같이 날며 먹구름 비행선을 물리치고, 점수가 높은 쪽이 이겨요.',
     create: create, step: step, render: render, ai: ai, result: result
   });

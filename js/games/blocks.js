@@ -267,7 +267,8 @@
 
   GAMES.push({
     id: 'blocks', name: '블록 대전', sub: '줄 지우고 방해 줄 보내기', color: '#9b6bff',
-    controls: 'blocks', mirror: false, swap: true, aiNoDelay: true, labels: { a: '▲', b: '뚝' },
+    controls: 'blocks', mirror: false, swap: true, aiNoDelay: true,
+    local: { crop: [BX[0] - 104, BY - 52, BW * CS + 130, BH * CS + 62], ctrl: 178 }, // 한 폰 둘이서: 반쪽마다 내 판만 크게 labels: { a: '▲', b: '뚝' },
     help: '◀ ▶로 옮기고 ▲로 돌려요. ▼를 누르고 있으면 빨리 내려오고, 뚝을 누르면 한 번에 떨어져요. 두 줄을 한꺼번에 지우면 1줄, 세 줄은 2줄, 네 줄은 4줄을 상대에게 보내고, 연달아 지우면 더 보내요. 받을 줄이 쌓였을 때 줄을 지우면 먼저 막아요. 먼저 꼭대기까지 차면 져요.',
     create: create, step: step, render: render, ai: ai, result: result
   });
