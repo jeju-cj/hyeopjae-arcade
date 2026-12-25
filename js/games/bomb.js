@@ -49,11 +49,20 @@
     return false;
   }
   function movePlayer(s, p, i) {
-    var o = s.pl[p], ax = Math.abs(i.dx), ay = Math.abs(i.dy), sx = 0, sy = 0;
-    if (Math.max(ax, ay) < 0.35) { o.walk = 0; return; }
-    if (ax > ay) sx = sign(i.dx); else sy = sign(i.dy);
-    var step = o.spd * DT;
+    var o = s.pl[p], ax = Math.abs(i.dx), ay = Math.abs(i.dy);
+    if (Math.max(ax, ay) < 0.25) { o.walk = 0; return; }
     o.walk += DT;
+    var x0 = o.x, y0 = o.y;
+    // 많이 민 쪽으로 먼저, 막혀 있으면 덜 민 쪽으로 (대각선으로 밀어도 길을 찾아감)
+    if (ax > ay) moveAxis(s, p, sign(i.dx), 0); else moveAxis(s, p, 0, sign(i.dy));
+    if (Math.abs(o.x - x0) + Math.abs(o.y - y0) < 1e-4) {
+      if (ax > ay && ay > 0.2) moveAxis(s, p, 0, sign(i.dy));
+      else if (ay >= ax && ax > 0.2) moveAxis(s, p, sign(i.dx), 0);
+    }
+  }
+  function moveAxis(s, p, sx, sy) {
+    var o = s.pl[p];
+    var step = o.spd * DT;
     if (sx) {
       o.face = sx;
       var nx = o.x + sx * step;
@@ -156,8 +165,7 @@
       o3.stun = Math.max(0, (o3.stun || 0) - DT); o3.inv = Math.max(0, (o3.inv || 0) - DT);
       for (var f = 0; f < s.flames.length; f++) if (s.flames[f].x === cx2 && s.flames[f].y === cy2) {
         if (s.flames[f].own !== p2) { o3.alive = false; o3.deadT = 0; ev(s, 'lose'); break; }
-        // 내 폭탄에 맞으면 쓰러지지 않고 잠깐 어지러움
-        if (o3.inv <= 0) { o3.stun = 1.2; o3.inv = 1.6; ev(s, 'wall'); }
+        // 내 폭탄 불꽃은 해롭지 않음 (조작이 끊기지 않게)
       }
     }
     var a0 = s.pl[0].alive, a1 = s.pl[1].alive;
@@ -242,7 +250,7 @@
     }
     txt(ctx, s.round + '라운드 · 상대를 쓰러뜨리면 1승', W / 2, 20, 15, 'rgba(255,255,255,0.8)');
     txt(ctx, ROUNDS + '승 먼저', OX / 2, OY + 250, 13, 'rgba(255,255,255,0.5)', 'center', false);
-    if (s.start > 0 && s.over < -1) banner(ctx, s.round + '라운드', '내 폭탄엔 잠깐 어지럽기만 해요. 상대 불꽃에 닿으면 쓰러져요');
+    if (s.start > 0 && s.over < -1) banner(ctx, s.round + '라운드', '내 폭탄 불꽃은 괜찮아요. 상대 불꽃에 닿으면 쓰러져요');
     if (s.roundOver > 0 && s.over < -1) banner(ctx, s.rmsg);
     if (s.over > -2) banner(ctx, s.msg);
   }
@@ -340,7 +348,7 @@
   GAMES.push({
     id: 'bomb', name: '폭탄 대전', sub: '돌담 미로에서 쾅', color: '#e8433a',
     controls: 'stick', mirror: false, labels: { a: '폭탄', b: '' },
-    help: '폭탄으로 감귤 상자를 부수고 불꽃·폭탄·속도 아이템을 모아요. 내 폭탄에 맞으면 잠깐 어지럽기만 하고, 상대 불꽃에 닿으면 쓰러져요. 상대를 쓰러뜨려야 라운드가 끝나고, 3승 먼저 하면 이겨요.',
+    help: '폭탄으로 감귤 상자를 부수고 불꽃·폭탄·속도 아이템을 모아요. 내 폭탄 불꽃은 괜찮고, 상대 불꽃에 닿으면 쓰러져요. 상대를 쓰러뜨려야 라운드가 끝나고, 3승 먼저 하면 이겨요.',
     create: create, step: step, render: render, ai: ai, result: result
   });
 })();

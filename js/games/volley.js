@@ -1,275 +1,311 @@
 'use strict';
-// 1. 배구 대결 — 협재 해변 배구 (v2: 빠른 공, 방향 강타, 다이빙, 컴퓨터 상대 새로)
+// 1. 배구 대결 — 협재 해변 배구 (v3: 고전 배구 게임식 물리)
+// 코트를 432×304 단위로 계산하고, 1초에 27번씩 물리를 굴린 뒤 화면 크기에 맞춰 그림.
 (function () {
-  var GROUND = 470, NETX = W / 2, NETTOP = 300, NETHW = 6;
-  var PR = 38, BR = 22, GOAL = 11;
-  var P_GRAV = 2500, P_JUMP = 930, P_SPEED = 400;
-  var B_GRAV = 1250, B_MAX = 1400;
-  var HIT_R = PR + BR + 2;
+  var CW = 432, CH = 304, K = H / CH, X0 = (W - CW * K) / 2;
+  var TICK = 1 / 27, GOAL = 15;
+  var PGY = 244, PHALF = 32, BR = 20, BGY = 252, NETX = 216, NETTOP = 176;
+  var P_SPEED = 6, P_JUMP = 16, DIVE_X = 8, DIVE_VY = 5, LIE_T = 7, SWING_T = 6;
 
-  function newPlayer(p) {
-    return { x: p ? W - 110 : 110, y: GROUND - PR, vy: 0, air: false, face: p ? -1 : 1, power: 0, dive: 0, diveDir: 0, lie: 0, cd: 0, win: 0 };
-  }
+  function newPlayer(p) { return { x: p ? 396 : 36, y: PGY, vy: 0, st: 0, sw: 0, dd: p ? -1 : 1, lie: 0, face: p ? -1 : 1, px: p ? 396 : 36, py: PGY, lock: 0, qj: 0, qh: 0, win: 0, hx: 0, hy: 0 }; }
   function serve(s, who) {
-    s.ball = { x: who ? W - 110 : 110, y: 110, vx: 0, vy: 0, spin: 0, power: false };
-    s.server = who; s.wait = 0.9; s.trail = [];
+    s.ball = { x: who ? 376 : 56, y: 0, vx: 0, vy: 1, px: who ? 376 : 56, py: 0, rot: 0, pw: 0 };
+    s.server = who; s.wait = 0.9; s.trail = []; s.hitFx = null; s.dust = [];
     s.pl = [newPlayer(0), newPlayer(1)];
   }
   function create(seed) {
-    var s = { seed: seed | 0, t: 0, sc: [0, 0], over: -2, msg: '', flash: 0, shake: 0, pointT: 0, landX: 0, rally: 0 };
+    var s = { seed: seed | 0, t: 0, acc: 0, sc: [0, 0], over: -2, msg: '', flash: 0, shake: 0, stop: 0, pointT: 0, landX: 0, rally: 0, tk: 0 };
     serve(s, rnd(s) < 0.5 ? 0 : 1);
-    s.wait = 1.4;
+    s.wait = 1.6;
     return s;
   }
-  function fwd(p) { return p ? -1 : 1; }
+  function dirs(inp) {
+    return { x: Math.abs(inp.dx) > 0.35 ? sign(inp.dx) : 0, y: inp.dy < -0.45 ? -1 : inp.dy > 0.45 ? 1 : 0 };
+  }
+  function dust(s, x, y, n, sp) {
+    for (var i = 0; i < n; i++) s.dust.push({ x: x, y: y, vx: (rnd(s) - 0.5) * sp, vy: -rnd(s) * sp * 0.6, t: 0.4 + rnd(s) * 0.3 });
+  }
 
-  function stepPlayer(s, p, inp) {
+  // ---------- 물리 (1틱) ----------
+  function tickPlayer(s, p, d) {
     var o = s.pl[p];
-    var jumpP = pressed(s, p, inp, 'a'), hitP = pressed(s, p, inp, 'b');
-    var up = inp.dy < -0.55 && !o.upHeld; o.upHeld = inp.dy < -0.55;
-    var mx = Math.abs(inp.dx) > 0.3 ? sign(inp.dx) : 0;
-    o.cd = Math.max(0, o.cd - DT);
-    if (o.power > 0) o.power -= DT;
-    if (s.pointT > 0) { // 득점 뒤엔 멈춤
-      o.vy += P_GRAV * DT; o.y = Math.min(GROUND - PR, o.y + o.vy * DT); if (o.y >= GROUND - PR) { o.vy = 0; o.air = false; }
-      return;
-    }
-    if (o.dive > 0) {
-      o.dive -= DT;
-      o.x += o.diveDir * 560 * DT;
-      if (o.dive <= 0) o.lie = 0.22;
-    } else if (o.lie > 0) {
-      o.lie -= DT;
+    o.px = o.x; o.py = o.y;
+    var jump = o.qj > 0, hit = o.qh > 0;
+    o.qj = Math.max(0, o.qj - 1); o.qh = Math.max(0, o.qh - 1);
+    if (o.st === 4) { if (--o.lie <= 0) o.st = 0; return; }
+    if (o.st === 3) {
+      o.x += o.dd * DIVE_X;
     } else {
-      o.x += mx * P_SPEED * DT;
-      if (mx) o.face = mx;
-      if ((jumpP || up) && !o.air) { o.vy = -P_JUMP; o.air = true; ev(s, 'jump'); }
-      if (hitP) {
-        if (o.air) { o.power = 0.2; o.pdx = mx * fwd(p); o.pdy = inp.dy < -0.4 ? -1 : inp.dy > 0.4 ? 1 : 0; ev(s, 'throw'); }
-        else if (mx) { o.dive = 0.42; o.diveDir = mx; ev(s, 'jump'); }
+      o.x += d.x * P_SPEED;
+      if (d.x) o.face = d.x;
+      if (o.st === 0) {
+        if (d.y === -1 || jump) { o.vy = -P_JUMP; o.st = 1; o.qj = 0; ev(s, 'jump'); dust(s, o.x, PGY + PHALF, 4, 3); }
+        else if (hit && d.x) { o.st = 3; o.dd = d.x; o.vy = -DIVE_VY; o.qh = 0; ev(s, 'jump'); }
+      } else if (o.st === 1 && hit) { o.st = 2; o.sw = SWING_T; o.qh = 0; ev(s, 'throw'); }
+      else if (o.st === 2 && --o.sw <= 0) o.st = 1;
+    }
+    o.hx = d.x; o.hy = d.y;
+    if (o.st !== 0 && o.st !== 4) {
+      o.y += o.vy; o.vy += 1;
+      if (o.y >= PGY) {
+        o.y = PGY; o.vy = 0;
+        if (o.st === 3) { o.st = 4; o.lie = LIE_T; dust(s, o.x, PGY + PHALF, 8, 5); } else o.st = 0;
       }
     }
-    o.vy += P_GRAV * DT; o.y += o.vy * DT;
-    if (o.y >= GROUND - PR) { o.y = GROUND - PR; o.vy = 0; o.air = false; }
-    var minX = p ? NETX + NETHW + PR * 0.8 : PR * 0.8, maxX = p ? W - PR * 0.8 : NETX - NETHW - PR * 0.8;
-    o.x = clamp(o.x, minX, maxX);
+    var mn = p ? NETX + PHALF : PHALF, mx = p ? CW - PHALF : NETX - PHALF;
+    o.x = clamp(o.x, mn, mx);
   }
-  function bodyY(o) { return o.dive > 0 || o.lie > 0 ? o.y + PR * 0.45 : o.y - 4; }
-  function hitBall(s, p) {
-    var o = s.pl[p], b = s.ball;
-    if (o.cd > 0) return;
-    var by = bodyY(o), dx = b.x - o.x, dy = b.y - by, d = Math.sqrt(dx * dx + dy * dy);
-    var rr = (o.dive > 0 || o.lie > 0) ? HIT_R + 6 : HIT_R;
-    if (d >= rr) return;
-    o.cd = 0.12; s.rally++;
-    if (o.power > 0 && o.air) {
-      // 강타: 방향키로 높게·곧게·아래로, 앞으로 누르면 더 세게
-      var f = fwd(p), base = o.pdx > 0 ? 1150 : 900;
-      b.vx = f * base; b.vy = o.pdy < 0 ? -base * 0.55 : o.pdy > 0 ? base * 0.62 : base * 0.08;
-      b.power = true; o.power = 0; s.flash = 0.22; s.shake = 0.15; ev(s, 'spike');
-    } else {
-      // 몸에 맞으면: 맞은 자리에 따라 옆으로, 위로는 들어온 세기만큼 튀어 오름
-      var off = dx === 0 ? (rnd(s) - 0.5) * 4 : dx;
-      b.vx = off * 10 + (o.dive > 0 ? o.diveDir * 120 : 0);
-      b.vy = -clamp(Math.abs(b.vy) * 0.9, 640, 1100);
-      if (o.dive > 0 || o.lie > 0) { b.vy = -900; b.vx = fwd(p) * 150 + off * 6; }
-      b.power = false; ev(s, 'hit');
+  // 공 한 틱 (선수 빼고). 벽·천장·네트 반사. 바닥에 닿으면 true
+  function moveBall(b, evf) {
+    b.x += b.vx; b.y += b.vy; b.vy += 1;
+    if (b.x < BR) { b.x = BR; b.vx = Math.abs(b.vx); evf && evf(); }
+    if (b.x > CW - BR) { b.x = CW - BR; b.vx = -Math.abs(b.vx); evf && evf(); }
+    if (b.y < 0) { b.y = 0; b.vy = 1; }
+    if (Math.abs(b.x - NETX) < 25 && b.y > NETTOP) {
+      if (b.y <= NETTOP + 16 && b.vy > 0) { b.y = NETTOP; b.vy = -Math.abs(b.vy); }
+      else if (b.x < NETX) { b.x = NETX - 25; b.vx = -Math.abs(b.vx); }
+      else { b.x = NETX + 25; b.vx = Math.abs(b.vx); }
+      evf && evf();
     }
-    // 공을 몸 밖으로
-    var nx = d ? dx / d : 0, ny = d ? dy / d : -1;
-    b.x = o.x + nx * rr; b.y = by + ny * rr;
-    var sp = Math.sqrt(b.vx * b.vx + b.vy * b.vy);
-    if (sp > B_MAX) { b.vx *= B_MAX / sp; b.vy *= B_MAX / sp; }
+    return b.y > BGY;
   }
-  function stepBall(b, dt, evf) {
-    b.vy += B_GRAV * dt;
-    b.x += b.vx * dt; b.y += b.vy * dt;
-    b.spin += b.vx * dt * 0.025;
-    if (b.x < BR) { b.x = BR; b.vx = Math.abs(b.vx); evf && evf('wall'); }
-    if (b.x > W - BR) { b.x = W - BR; b.vx = -Math.abs(b.vx); evf && evf('wall'); }
-    // 네트: 꼭대기에 맞으면 튀어 오르고, 기둥 옆에 맞으면 반사
-    if (Math.abs(b.x - NETX) < NETHW + BR && b.y + BR > NETTOP) {
-      if (b.y < NETTOP + 4 && b.vy > 0 && Math.abs(b.x - NETX) < NETHW + BR * 0.6) { b.y = NETTOP - BR; b.vy = -Math.abs(b.vy) * 0.8; }
-      else if (b.y >= NETTOP) { if (b.x < NETX) { b.x = NETX - NETHW - BR; b.vx = -Math.abs(b.vx) * 0.85; } else { b.x = NETX + NETHW + BR; b.vx = Math.abs(b.vx) * 0.85; } }
-      evf && evf('wall');
+  function collide(s, p) {
+    var o = s.pl[p], b = s.ball;
+    var dx = b.x - o.x, dy = b.y - o.y;
+    if (o.st === 4) dy = b.y - (o.y + 12); // 엎드리면 몸이 낮음
+    var touch = Math.abs(dx) <= PHALF && Math.abs(dy) <= PHALF;
+    if (!touch) { o.lock = 0; return; }
+    if (o.lock) return;
+    o.lock = 1; s.rally++;
+    if (o.st === 2) {
+      // 강타: 방향키로 8가지 길. 좌우를 누르면 더 멀리·세게, 위·아래는 높이
+      var sp = (Math.abs(o.hx) + 1) * 10;
+      b.vx = b.x < NETX ? sp : -sp;
+      b.vy = sp * o.hy * 2;
+      b.pw = 1; s.flash = 0.16; s.shake = 0.16; s.stop = 0.06; s.hitFx = { x: b.x, y: b.y, t: 0.3 };
+      ev(s, 'spike');
+    } else {
+      // 몸에 맞으면: 맞은 자리가 가운데에서 멀수록 옆으로 세게
+      var ax = Math.floor(Math.abs(dx) / 3);
+      if (ax === 0) ax = Math.floor(rnd(s) * 3) - 1; else ax = dx < 0 ? -ax : ax;
+      b.vx = ax;
+      b.vy = Math.min(-Math.abs(b.vy), -15);
+      b.pw = 0; ev(s, 'hit');
+    }
+  }
+  function tick(s, inp) {
+    s.tk++;
+    var b = s.ball;
+    for (var p = 0; p < 2; p++) tickPlayer(s, p, dirs(inp[p]));
+    b.px = b.x; b.py = b.y;
+    if (s.pointT > 0) { // 득점 뒤: 공은 통통 튀기만
+      b.x += b.vx * 0.5; b.y += b.vy; b.vy += 1;
+      if (b.y > BGY) { b.y = BGY; b.vy = -Math.abs(b.vy) * 0.45; }
+      b.x = clamp(b.x, BR, CW - BR);
+      return;
+    }
+    if (s.wait > 0) return;
+    var ground = moveBall(b, function () { ev(s, 'wall'); });
+    b.rot += b.vx * 0.06;
+    if (!ground) { collide(s, 0); collide(s, 1); }
+    s.trail.push([b.x, b.y]); if (s.trail.length > 6) s.trail.shift();
+    if (ground) {
+      b.y = BGY;
+      var w = b.x < NETX ? 1 : 0;
+      s.sc[w]++; s.lastWin = w; s.landX = b.x; s.pointT = 1.3; s.rally = 0;
+      s.pl[w].win = 1.2; b.vy = -Math.abs(b.vy) * 0.5;
+      s.shake = Math.max(s.shake, b.pw ? 0.2 : 0.08);
+      dust(s, b.x, BGY + BR, b.pw ? 16 : 8, b.pw ? 9 : 5);
+      ev(s, 'score');
     }
   }
   function step(s, inp) {
     s.t += DT;
     if (s.over > -2) { s.overT = (s.overT || 0) + DT; return; }
     s.flash = Math.max(0, s.flash - DT); s.shake = Math.max(0, s.shake - DT);
-    stepPlayer(s, 0, inp[0]); stepPlayer(s, 1, inp[1]);
+    if (s.hitFx) { s.hitFx.t -= DT; if (s.hitFx.t <= 0) s.hitFx = null; }
+    for (var i = s.dust.length - 1; i >= 0; i--) { var q = s.dust[i]; q.x += q.vx; q.y += q.vy; q.vy += 0.4; q.t -= DT; if (q.t <= 0) s.dust.splice(i, 1); }
+    for (var p = 0; p < 2; p++) {
+      var o = s.pl[p];
+      if (pressed(s, p, inp[p], 'a')) o.qj = 2;
+      if (pressed(s, p, inp[p], 'b')) o.qh = 2;
+      if (o.win > 0) o.win -= DT;
+    }
+    if (s.stop > 0) { s.stop -= DT; return; } // 강타 순간 살짝 멈칫
+    if (s.wait > 0) s.wait -= DT;
     if (s.pointT > 0) {
       s.pointT -= DT;
       if (s.pointT <= 0) {
-        if (s.sc[0] >= GOAL || s.sc[1] >= GOAL) { s.over = s.sc[0] >= GOAL ? 0 : 1; s.msg = CHAR[s.over].name + ' 승리!'; ev(s, 'win'); }
-        else serve(s, s.lastWin);
+        if (s.sc[0] >= GOAL || s.sc[1] >= GOAL) { s.over = s.sc[0] >= GOAL ? 0 : 1; s.msg = CHAR[s.over].name + ' 승리!'; ev(s, 'win'); return; }
+        serve(s, s.lastWin); s.acc = 0; return;
       }
-      return;
     }
-    var b = s.ball;
-    if (s.wait > 0) { s.wait -= DT; b.vx = 0; b.vy = 0; return; }
-    var n = 3;
-    for (var i = 0; i < n; i++) {
-      stepBall(b, DT / n, function (e) { if (e === 'wall') ev(s, 'wall'); });
-      hitBall(s, 0); hitBall(s, 1);
-      if (b.y + BR >= GROUND) break;
-    }
-    s.trail.push([b.x, b.y]); if (s.trail.length > 12) s.trail.shift();
-    if (b.y + BR >= GROUND) {
-      b.y = GROUND - BR;
-      var w = b.x < NETX ? 1 : 0;
-      s.sc[w]++; s.lastWin = w; s.landX = b.x; s.pointT = 1.1; s.rally = 0;
-      s.pl[w].win = 1.1;
-      ev(s, 'score');
-    }
+    s.acc += DT;
+    while (s.acc >= TICK) { s.acc -= TICK; tick(s, inp); }
   }
   function result(s) { return s.over > -2 && s.overT > 1.2 ? { winner: s.over } : null; }
 
   // ---------- 그리기 ----------
+  function sx(x) { return X0 + x * K; }
+  function sy(y) { return y * K; }
+  var GROUND_Y = sy(PGY + PHALF);
   function drawWorld(ctx, s) {
-    var g = ctx.createLinearGradient(0, 0, 0, GROUND);
-    g.addColorStop(0, '#6ec3f0'); g.addColorStop(0.52, '#c8ecff'); g.addColorStop(0.53, '#25aec6'); g.addColorStop(1, '#63d7d9');
-    ctx.fillStyle = g; ctx.fillRect(0, 0, W, GROUND);
+    var a = clamp(s.acc / TICK, 0, 1);
+    var g = ctx.createLinearGradient(0, 0, 0, GROUND_Y);
+    g.addColorStop(0, '#6ec3f0'); g.addColorStop(0.5, '#c8ecff'); g.addColorStop(0.51, '#25aec6'); g.addColorStop(1, '#63d7d9');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, GROUND_Y);
+    var hz = GROUND_Y * 0.5;
     ctx.fillStyle = '#3e8a74';
-    ctx.beginPath(); ctx.moveTo(600, 282); ctx.quadraticCurveTo(690, 226, 750, 248); ctx.quadraticCurveTo(800, 236, 870, 282); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(560, hz + 2); ctx.quadraticCurveTo(660, hz - 60, 730, hz - 36); ctx.quadraticCurveTo(790, hz - 48, 870, hz + 2); ctx.fill();
     ctx.fillStyle = 'rgba(255,255,255,0.85)';
-    [[120, 70, 1], [430, 45, 0.8], [790, 100, 1.2]].forEach(function (c) {
+    [[120, 60, 1], [430, 38, 0.8], [790, 90, 1.2]].forEach(function (c) {
       var x = (c[0] + s.t * 6 * c[2]) % (W + 200) - 100;
       ctx.beginPath(); ctx.ellipse(x, c[1], 50 * c[2], 16 * c[2], 0, 0, 7); ctx.ellipse(x + 30 * c[2], c[1] - 8, 30 * c[2], 14 * c[2], 0, 0, 7); ctx.fill();
     });
-    ctx.strokeStyle = 'rgba(255,255,255,0.5)'; ctx.lineWidth = 2;
-    for (var i = 0; i < 5; i++) { var yy = 300 + i * 32, off = (s.t * 30 + i * 70) % 120; ctx.beginPath(); for (var x2 = -120 + off; x2 < W; x2 += 120) { ctx.moveTo(x2, yy); ctx.quadraticCurveTo(x2 + 30, yy - 6, x2 + 60, yy); } ctx.stroke(); }
-    var sg = ctx.createLinearGradient(0, GROUND - 20, 0, H);
+    ctx.strokeStyle = 'rgba(255,255,255,0.45)'; ctx.lineWidth = 2;
+    for (var i = 0; i < 5; i++) { var yy = hz + 14 + i * 34, off = (s.t * 30 + i * 70) % 120; ctx.beginPath(); for (var x2 = -120 + off; x2 < W; x2 += 120) { ctx.moveTo(x2, yy); ctx.quadraticCurveTo(x2 + 30, yy - 6, x2 + 60, yy); } ctx.stroke(); }
+    var sg = ctx.createLinearGradient(0, GROUND_Y - 10, 0, H);
     sg.addColorStop(0, '#f6e3b4'); sg.addColorStop(1, '#e6c584');
-    ctx.fillStyle = sg; ctx.fillRect(0, GROUND - 4, W, H - GROUND + 4);
+    ctx.fillStyle = sg; ctx.fillRect(0, GROUND_Y - 2, W, H - GROUND_Y + 2);
     ctx.fillStyle = 'rgba(180,140,80,0.25)';
-    for (var k = 0; k < 40; k++) ctx.fillRect((k * 97) % W, GROUND + 10 + (k * 37) % 55, 3, 2);
+    for (var k = 0; k < 40; k++) ctx.fillRect((k * 97) % W, GROUND_Y + 8 + (k * 37) % 40, 3, 2);
+    // 코트 끝(공이 튕기는 벽) 표시: 야자수
+    [sx(0), sx(CW)].forEach(function (xx, i) {
+      var tx = xx + (i ? 30 : -30);
+      ctx.strokeStyle = '#8a6136'; ctx.lineWidth = 10; ctx.beginPath(); ctx.moveTo(tx + (i ? 6 : -6), GROUND_Y + 6); ctx.quadraticCurveTo(tx - (i ? 10 : -10), GROUND_Y - 120, tx, GROUND_Y - 236); ctx.stroke();
+      ctx.fillStyle = '#3f9b5b';
+      for (var l = 0; l < 6; l++) { var an = -Math.PI / 2 + (l - 2.5) * 0.55; ctx.beginPath(); ctx.ellipse(tx + Math.cos(an) * 30, GROUND_Y - 236 + Math.sin(an) * 18 + 8, 36, 9, an, 0, 7); ctx.fill(); }
+      ctx.fillStyle = 'rgba(255,255,255,0.5)'; ctx.fillRect(xx - 2, GROUND_Y - 2, 4, 12);
+    });
+    ctx.strokeStyle = 'rgba(255,255,255,0.7)'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(sx(0), GROUND_Y + 3); ctx.lineTo(sx(CW), GROUND_Y + 3); ctx.stroke();
     // 네트
-    ctx.fillStyle = '#6b4a2b'; ctx.fillRect(NETX - 3, NETTOP, 6, GROUND - NETTOP);
+    var nx = sx(NETX), nt = sy(NETTOP);
+    ctx.fillStyle = '#6b4a2b'; ctx.fillRect(nx - 4, nt, 8, GROUND_Y - nt + 4);
+    ctx.fillStyle = 'rgba(255,255,255,0.18)'; ctx.fillRect(nx - 10, nt + 8, 20, 92);
     ctx.strokeStyle = 'rgba(255,255,255,0.75)'; ctx.lineWidth = 1;
-    for (var y = NETTOP + 10; y < GROUND - 60; y += 12) { ctx.beginPath(); ctx.moveTo(NETX - NETHW, y); ctx.lineTo(NETX + NETHW, y); ctx.stroke(); }
-    ctx.fillStyle = '#fff'; rrect(ctx, NETX - NETHW - 2, NETTOP - 6, NETHW * 2 + 4, 10, 4); ctx.fill();
-    // 착지 표시
-    if (s.pointT > 0) { ctx.fillStyle = 'rgba(255,80,60,' + Math.min(1, s.pointT) * 0.7 + ')'; ctx.beginPath(); ctx.ellipse(s.landX, GROUND + 3, 30 + (1.1 - s.pointT) * 50, 9, 0, 0, 7); ctx.fill(); }
-    var b = s.ball;
-    // 공이 화면 위로 나가면 화살표
-    if (b.y < -BR) { ctx.fillStyle = '#ff6b3d'; ctx.beginPath(); ctx.moveTo(b.x, 8); ctx.lineTo(b.x - 10, 24); ctx.lineTo(b.x + 10, 24); ctx.fill(); }
-    ctx.fillStyle = 'rgba(0,0,0,0.15)'; ctx.beginPath(); ctx.ellipse(b.x, GROUND + 4, BR * clamp(1 - (GROUND - b.y) / 700, 0.3, 1), 6, 0, 0, 7); ctx.fill();
+    for (var y = nt + 14; y < nt + 100; y += 10) { ctx.beginPath(); ctx.moveTo(nx - 10, y); ctx.lineTo(nx + 10, y); ctx.stroke(); }
+    ctx.fillStyle = '#fff'; rrect(ctx, nx - 12, nt - 5, 24, 13, 5); ctx.fill();
+    if (s.pointT > 0) { ctx.fillStyle = 'rgba(255,80,60,' + Math.min(1, s.pointT) * 0.7 + ')'; ctx.beginPath(); ctx.ellipse(sx(s.landX), GROUND_Y + 3, 30 + (1.3 - s.pointT) * 50, 9, 0, 0, 7); ctx.fill(); }
+    var b = s.ball, bx = sx(lerp(b.px, b.x, a)), by = sy(lerp(b.py, b.y, a)), br = BR * K;
+    ctx.fillStyle = 'rgba(0,0,0,0.15)'; ctx.beginPath(); ctx.ellipse(bx, GROUND_Y + 4, br * clamp(1 - (GROUND_Y - by) / 600, 0.35, 1), 7, 0, 0, 7); ctx.fill();
     // 선수
     for (var p = 0; p < 2; p++) {
-      var o = s.pl[p];
-      if (o.dive > 0 || o.lie > 0) {
-        ctx.save(); ctx.translate(o.x, o.y + PR * 0.45); ctx.rotate(o.diveDir * 1.35);
-        drawChar(ctx, p, 0, 0, PR * 0.92, { face: o.diveDir, noShadow: true, mouth: 'o' }); ctx.restore();
+      var o = s.pl[p], ox = sx(lerp(o.px, o.x, a)), oy = sy(lerp(o.py, o.y, a)), r = PHALF * K * 0.9;
+      ctx.fillStyle = 'rgba(0,0,0,0.16)'; ctx.beginPath(); ctx.ellipse(ox, GROUND_Y + 4, r * clamp(1 - (GROUND_Y - oy - r) / 400, 0.4, 1), 8, 0, 0, 7); ctx.fill();
+      if (o.st === 3 || o.st === 4) {
+        ctx.save(); ctx.translate(ox, oy + r * 0.45); ctx.rotate(o.dd * (o.st === 4 ? 1.5 : 1.15));
+        drawChar(ctx, p, 0, 0, r * 0.95, { face: o.dd, noShadow: true, mouth: 'o' }); ctx.restore();
       } else {
-        var sq = o.air ? (o.vy < 0 ? -0.18 : 0.05) : (o.win > 0 ? Math.abs(Math.sin(s.t * 14)) * 0.2 : 0);
-        drawChar(ctx, p, o.x, o.y, PR, { face: o.face, squash: sq, mouth: o.power > 0 ? 'o' : null });
-        if (o.power > 0 && o.air) {
-          ctx.strokeStyle = 'rgba(255,230,90,0.95)'; ctx.lineWidth = 5;
-          ctx.beginPath(); ctx.arc(o.x, o.y - 4, PR + 12, -Math.PI * 0.9, Math.PI * 0.1); ctx.stroke();
+        var sq = o.st ? (o.vy < 0 ? -0.18 : 0.06) : (o.win > 0 ? Math.abs(Math.sin(s.t * 14)) * 0.2 : 0);
+        drawChar(ctx, p, ox, oy, r, { face: o.face, squash: sq, noShadow: true, mouth: o.st === 2 ? 'o' : null, happy: o.win > 0 });
+        if (o.st === 2) {
+          var fa = p ? Math.PI : 0;
+          ctx.strokeStyle = 'rgba(255,230,90,0.95)'; ctx.lineWidth = 7; ctx.lineCap = 'round';
+          ctx.beginPath(); ctx.arc(ox, oy, r + 16, fa - 1.2, fa + 0.6); ctx.stroke(); ctx.lineCap = 'butt';
         }
       }
-      if (o.win > 0) o.win -= 0;
     }
-    // 공 꼬리
-    if (b.power || Math.abs(b.vx) > 700) {
-      for (var t = 0; t < s.trail.length; t++) { ctx.fillStyle = 'rgba(255,' + (b.power ? 120 : 200) + ',40,' + (t / s.trail.length * 0.55) + ')'; ctx.beginPath(); ctx.arc(s.trail[t][0], s.trail[t][1], BR * t / s.trail.length, 0, 7); ctx.fill(); }
+    // 모래 먼지
+    s.dust.forEach(function (q) { ctx.fillStyle = 'rgba(230,200,140,' + clamp(q.t * 2, 0, 0.9) + ')'; ctx.beginPath(); ctx.arc(sx(q.x), sy(q.y), 5 + (0.7 - q.t) * 6, 0, 7); ctx.fill(); });
+    if (b.pw) {
+      for (var t = 0; t < s.trail.length; t++) { ctx.fillStyle = 'rgba(255,120,40,' + (t / s.trail.length * 0.5) + ')'; ctx.beginPath(); ctx.arc(sx(s.trail[t][0]), sy(s.trail[t][1]), br * (0.4 + 0.6 * t / s.trail.length), 0, 7); ctx.fill(); }
     }
-    ctx.save(); ctx.translate(b.x, b.y); ctx.rotate(b.spin);
+    ctx.save(); ctx.translate(bx, by); ctx.rotate(b.rot);
     var cols = ['#ffffff', '#ff8a1a', '#ffffff', '#3cb4e6', '#ffffff', '#ffd23f'];
-    for (var c = 0; c < 6; c++) { ctx.fillStyle = cols[c]; ctx.beginPath(); ctx.moveTo(0, 0); ctx.arc(0, 0, BR, c * Math.PI / 3, (c + 1) * Math.PI / 3); ctx.fill(); }
-    ctx.strokeStyle = '#555'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(0, 0, BR, 0, 7); ctx.stroke();
+    for (var c = 0; c < 6; c++) { ctx.fillStyle = cols[c]; ctx.beginPath(); ctx.moveTo(0, 0); ctx.arc(0, 0, br, c * Math.PI / 3, (c + 1) * Math.PI / 3); ctx.fill(); }
+    ctx.strokeStyle = '#555'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(0, 0, br, 0, 7); ctx.stroke();
     ctx.restore();
-    if (s.flash > 0) { ctx.fillStyle = 'rgba(255,255,255,' + s.flash * 1.2 + ')'; ctx.fillRect(0, 0, W, H); }
+    if (s.hitFx) {
+      var hf = s.hitFx, hx = sx(hf.x), hy = sy(hf.y), rr = (0.3 - hf.t) * 260 + 24;
+      ctx.strokeStyle = 'rgba(255,240,120,' + hf.t * 3 + ')'; ctx.lineWidth = 6; ctx.beginPath(); ctx.arc(hx, hy, rr, 0, 7); ctx.stroke();
+      ctx.fillStyle = 'rgba(255,255,255,' + hf.t * 3 + ')';
+      for (var sp = 0; sp < 8; sp++) { var an2 = sp * Math.PI / 4; ctx.beginPath(); ctx.moveTo(hx + Math.cos(an2) * rr * 0.6, hy + Math.sin(an2) * rr * 0.6); ctx.lineTo(hx + Math.cos(an2 + 0.12) * rr * 1.1, hy + Math.sin(an2 + 0.12) * rr * 1.1); ctx.lineTo(hx + Math.cos(an2 - 0.12) * rr * 1.1, hy + Math.sin(an2 - 0.12) * rr * 1.1); ctx.fill(); }
+    }
+    if (s.flash > 0) { ctx.fillStyle = 'rgba(255,255,255,' + s.flash * 1.4 + ')'; ctx.fillRect(0, 0, W, H); }
   }
   function render(ctx, s, view) {
     ctx.save();
-    if (s.shake > 0) ctx.translate(Math.sin(s.t * 90) * 5 * s.shake / 0.15, 0);
+    if (s.shake > 0) ctx.translate(Math.sin(s.t * 90) * 7 * s.shake / 0.16, Math.cos(s.t * 70) * 3 * s.shake / 0.16);
     if (view.mirror) { ctx.translate(W, 0); ctx.scale(-1, 1); }
     drawWorld(ctx, s);
     ctx.restore();
     scoreHud(ctx, view, s.sc[0], s.sc[1], GOAL + '점 먼저');
-    if (s.wait > 0 && s.sc[0] + s.sc[1] === 0 && s.over < -1) banner(ctx, '배구 대결', '공중에서 강타! 방향을 함께 누르면 높게·세게·아래로');
+    if (s.wait > 0 && s.sc[0] + s.sc[1] === 0 && s.over < -1) banner(ctx, '배구 대결', '점프하고 공중에서 강타! 방향을 같이 누르면 길이 바뀌어요');
     if (s.over > -2) banner(ctx, s.msg);
   }
 
   // ---------- 컴퓨터 ----------
-  // 공이 앞으로 어디로 가는지 (선수는 빼고) 미리 굴려 봄
-  function future(s, maxT) {
-    var b = { x: s.ball.x, y: s.ball.y, vx: s.ball.vx, vy: s.ball.vy, spin: 0 }, out = [], dt = 1 / 60;
-    if (s.wait > 0) { b.vx = 0; b.vy = 0; }
-    for (var t = 0; t < maxT; t += dt) {
-      for (var i = 0; i < 3; i++) stepBall(b, dt / 3);
-      out.push({ x: b.x, y: b.y, vy: b.vy, t: t + dt });
-      if (b.y + BR >= GROUND) break;
-    }
+  function fwd(p) { return p ? -1 : 1; }
+  function mine(p, x) { return p ? x > NETX : x < NETX; }
+  function path(s, n) {
+    var b = { x: s.ball.x, y: s.ball.y, vx: s.ball.vx, vy: s.ball.vy }, out = [];
+    for (var i = 1; i <= n; i++) { var g = moveBall(b); out.push({ x: b.x, y: b.y, vy: b.vy, i: i, g: g }); if (g) break; }
     return out;
   }
+  function jumpY(i) { return PGY - (P_JUMP * i - i * (i - 1) / 2); } // 점프 i틱 뒤 높이
   function ai(s, p, mem) {
-    var o = s.pl[p], f = fwd(p), inp = emptyInput();
-    mem.an = mem.an || 0; mem.bn = mem.bn || 0; inp.an = mem.an; inp.bn = mem.bn;
+    var o = s.pl[p], f = fwd(p), inp = emptyInput(), lvl = mem.lvl || 1;
+    mem.an = mem.an || 0; mem.bn = mem.bn || 0;
+    inp.an = mem.an; inp.bn = mem.bn;
     if (s.pointT > 0 || s.over > -2) return inp;
-    var lvl = mem.lvl || 1;
-    var path = future(s, 2.5);
-    var mine = function (x) { return p ? x > NETX : x < NETX; };
-    var hitY = o.y - 12; // 서서 공이 머리에 닿는 높이
-    // 1) 내 쪽에서 머리 높이로 내려오는 지점
-    var recv = null;
-    for (var i = 0; i < path.length; i++) { var q = path[i]; if (q.vy > 0 && q.y >= hitY - PR && mine(q.x)) { recv = q; break; } }
-    if (!recv) for (var j = 0; j < path.length; j++) if (mine(path[j].x) && path[j].y + BR >= GROUND - 2) { recv = path[j]; break; }
-    // 랠리마다 바뀌는 습관 (맞히는 위치)
-    if (mem.rally !== s.rally || mem.off === undefined) {
-      mem.rally = s.rally; mem.off = 26 + rnd({ seed: (s.t * 1000) | 0 }) * 22; mem.style = rnd({ seed: (s.t * 733) | 0 });
-      // 사람처럼 실수: 강타는 읽기 어렵게
-      var es = 1.3 - lvl * 0.5, fast = s.ball.power || Math.abs(s.ball.vx) > 800;
-      mem.err = (rnd({ seed: (s.t * 2027) | 0 }) - 0.5) * 2 * (fast ? 160 : 22) * es;
+    if (mem.tk === s.tk) { inp.dx = mem.dx || 0; inp.dy = mem.dy || 0; return inp; } // 틱마다 한 번만 생각
+    mem.tk = s.tk;
+    var rs = { seed: (s.seed * 7 + s.tk * 131 + p * 17 + s.sc[0] * 3 + s.sc[1] * 5) | 0 };
+    var key = s.rally + ':' + s.sc[0] + ':' + s.sc[1];
+    if (mem.key !== key) {
+      mem.key = key;
+      mem.off = 4 + rnd(rs) * 18;            // 공보다 얼마나 뒤에서 받을지 (길이 조절)
+      mem.att = rnd(rs) < 0.3 + 0.4 * lvl;   // 이번엔 때리러 갈지
+      mem.err = (rnd(rs) - 0.5) * 2 * (s.ball.pw ? 14 : 7) * (1.45 - lvl * 0.6); // 읽기 실수
+      mem.kind = rnd(rs);
+      mem.goal = false;
     }
-    var tx, aggressive = mem.style < 0.3 + 0.35 * lvl;
-    // 공격형이면 점프해서 때릴 높이(머리 위 150 근처)로 지나가는 지점을 먼저 노림
-    var spot = null;
-    if (aggressive && s.wait <= 0 && !o.air) {
-      var apex = o.y - 150;
-      for (var a = 0; a < path.length; a++) { var qa = path[a]; if (mine(qa.x) && Math.abs(qa.x - NETX) < 320 && qa.vy > -200 && Math.abs(qa.y - apex) < 40 && qa.t > 0.28) { spot = qa; break; } }
-    }
-    if (spot) {
-      tx = spot.x - f * 14;
-    } else if (recv) {
-      tx = recv.x - f * mem.off; // 공보다 조금 뒤에 서서 앞으로 보냄
-      // 너무 멀면 다이빙
-      var dist0 = Math.abs(tx - o.x), reach = P_SPEED * recv.t + 30;
-      if (!o.air && o.dive <= 0 && dist0 > reach && dist0 < reach + 260 && recv.t < 0.35 && recv.y > GROUND - 140) { inp.dx = sign(tx - o.x); mem.bn++; inp.bn = mem.bn; return inp; }
-    } else tx = p ? W - 150 : 150; // 상대 쪽이면 기본 자리
-    tx += mem.err || 0;
-    if (s.wait > 0 && s.server === p) tx = s.ball.x - f * (20 + mem.style * 20);
-    var d = tx - o.x;
-    inp.dx = Math.abs(d) > 6 ? sign(d) : 0;
-    // 2) 스파이크: 점프해서 공중에서 만나는 지점이 있으면 뛴다
-    if (!o.air && o.dive <= 0 && o.lie <= 0 && mine(s.ball.x) && s.wait <= 0) {
-      for (var k = 8; k < Math.min(path.length, 40); k += 2) {
-        var q2 = path[k], t2 = q2.t, jy = o.y - (P_JUMP * t2 - 0.5 * P_GRAV * t2 * t2) - 6;
-        var nearNet = Math.abs(q2.x - NETX) < 300;
-        if (mine(q2.x) && Math.abs(q2.x - (o.x + inp.dx * P_SPEED * t2)) < 55 && Math.abs(q2.y - jy) < 40 && q2.y < NETTOP + 20 && aggressive && nearNet) { mem.an++; inp.an = mem.an; mem.spike = true; break; }
+    var pt = path(s, 60), dx = 0, dy = 0, jump = false, hit = false;
+    var ballMine = mine(p, s.ball.x);
+    var recv = null, land = pt[pt.length - 1];
+    for (var i = 0; i < pt.length; i++) { var q = pt[i]; if (q.vy > 0 && q.y >= PGY - PHALF - 6 && mine(p, q.x)) { recv = q; break; } }
+    if (!recv && land && mine(p, land.x)) recv = land;
+    var tx = p ? 330 : 102;
+    if (s.wait > 0 && s.server === p) tx = s.ball.x - f * (mem.kind < 0.5 ? 16 : 6);
+    else if (recv) tx = recv.x - f * mem.off + mem.err;
+    // 공격: 점프해서 공중에서 만날 수 있으면 뛴다
+    if (mem.att && o.st === 0 && s.wait <= 0) {
+      for (var j = 3; j < Math.min(pt.length, 24); j++) {
+        var qj = pt[j], jy = jumpY(j);
+        if (!mine(p, qj.x) || qj.y > PGY - 40) continue;
+        var reach = Math.abs(qj.x - o.x) <= P_SPEED * j + 14;
+        if (reach && Math.abs(qj.y - jy) < 24 && Math.abs(qj.x - NETX) < 200) { jump = true; mem.goal = true; break; }
       }
     }
-    // 공중에서 공이 가까우면 강타 (방향 섞기)
-    if (o.air && o.power <= 0 && (mem.spike || mem.style > 0.5)) {
-      var bdx = s.ball.x - o.x, bdy = s.ball.y - (o.y - 4);
-      if (Math.sqrt(bdx * bdx + bdy * bdy) < HIT_R + 40 && mine(s.ball.x)) {
-        mem.bn++; inp.bn = mem.bn; mem.spike = false;
-        var r = rnd({ seed: (s.t * 4441) | 0 });
-        inp.dy = r < 0.45 ? 1 : r < 0.6 ? -1 : 0;
-        inp.dx = r > 0.3 ? f : 0;
+    if (o.st === 1 || o.st === 2) {
+      if (mem.goal && ballMine) tx = s.ball.x - f * 12;
+      var n1 = pt[0] || s.ball, n2 = pt[1] || n1;
+      var close = function (qq, k) { return Math.abs(qq.x - o.x) <= PHALF + 10 && Math.abs(qq.y - (o.y + o.vy * k)) <= PHALF + 12; };
+      if (o.st === 1 && ballMine && (close(n1, 1) || close(n2, 2)) && rnd(rs) < 0.5 + 0.4 * lvl) {
+        hit = true;
+        var nearNet = Math.abs(o.x - NETX) < 110, r = mem.kind;
+        dy = nearNet ? (r < 0.55 ? 1 : r < 0.8 ? 0 : -1) : (r < 0.3 ? 1 : r < 0.7 ? 0 : -1);
+        dx = r > 0.25 ? f : 0;
       }
     }
-    if (!o.air) mem.spike = false;
+    // 다이빙: 서서는 못 닿을 때
+    if (o.st === 0 && recv && !jump && s.wait <= 0 && ballMine) {
+      var need = Math.abs(recv.x - o.x) - PHALF, can = P_SPEED * recv.i;
+      if (need > can && need < can + 90 && recv.i < 9 && recv.y > PGY - 50 && rnd(rs) < 0.45 + 0.35 * lvl) { hit = true; dx = sign(recv.x - o.x); }
+    }
+    if (!hit) { var d2 = tx - o.x; dx = Math.abs(d2) > 3 ? sign(d2) : 0; }
+    if (jump) mem.an++;
+    if (hit) mem.bn++;
+    inp.an = mem.an; inp.bn = mem.bn; inp.dx = dx; inp.dy = hit ? dy : 0;
+    mem.dx = inp.dx; mem.dy = inp.dy;
     return inp;
   }
 
   GAMES.push({
     id: 'volley', name: '배구 대결', sub: '협재 해변에서 한 판', color: '#2bb3c9',
     controls: 'stick', mirror: true, labels: { a: '점프', b: '강타' },
-    help: '좌우로 움직이고, 점프(또는 위로 밀기)! 공중에서 강타를 누르면 스파이크예요. 강타와 함께 앞으로 밀면 더 세게, 아래로 밀면 내리꽂고, 위로 밀면 높게 넘겨요. 땅에서 좌우를 밀며 강타를 누르면 몸을 날려 받아요. 11점 먼저 내면 이겨요.',
+    help: '좌우로 움직이고 점프(또는 위로 밀기)! 공은 몸에 맞은 자리에 따라 옆으로 튀어요. 공중에서 강타를 누르면 스파이크예요. 강타와 함께 앞·뒤로 밀면 멀리 세게, 아래로 밀면 내리꽂고, 위로 밀면 높이 띄워요. 땅에서 좌우로 밀며 강타를 누르면 몸을 날려 받는데, 그 뒤엔 잠깐 엎드려 있어요. 15점 먼저 내면 이겨요.',
     create: create, step: step, render: render, ai: ai, result: result
   });
 })();
