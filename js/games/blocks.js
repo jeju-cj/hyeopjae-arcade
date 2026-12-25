@@ -74,6 +74,9 @@
       var atk = ATTACK[full.length] + (b.combo > 0 ? Math.min(3, Math.floor((b.combo + 1) / 2)) : 0);
       var cleared = true; for (var i = 0; i < b.grid.length; i++) if (b.grid[i]) { cleared = false; break; }
       if (cleared) atk += 4;
+      // 연속 테트리스(4줄 뒤 또 4줄)는 1줄 더 (원작 대전의 연속 보너스)
+      if (full.length === 4) { if (b.b2b) { atk += 1; b.msg = '연속 테트리스! +1'; b.msgT = 1.2; } b.b2b = true; } else if (full.length) b.b2b = false;
+      if (b.combo >= 2 && !b.msgT) { b.msg = (b.combo + 1) + '연속 콤보!'; b.msgT = 1; }
       // 받을 방해 줄부터 지우고 남은 만큼 보내기
       while (atk > 0 && b.pending.length) { var take = Math.min(atk, b.pending[0]); b.pending[0] -= take; atk -= take; if (!b.pending[0]) b.pending.shift(); }
       if (atk > 0) { o.pending.push(atk); b.sent += atk; }
@@ -99,7 +102,7 @@
   }
   function stepBoard(s, p, inp) {
     var b = s.b[p];
-    b.flashT = Math.max(0, b.flashT - DT); b.shake = Math.max(0, b.shake - DT);
+    b.flashT = Math.max(0, b.flashT - DT); b.shake = Math.max(0, b.shake - DT); if (b.msgT > 0) b.msgT -= DT;
     var rot = pressed(s, p, inp, 'a'), hard = pressed(s, p, inp, 'b');
     if (b.dead || s.start > 0) return;
     var moved = false;
@@ -138,11 +141,18 @@
   }
   function result(s) { return s.over > -2 && s.overT > 1.5 ? { winner: s.over } : null; }
 
+  // 도트 블록 (8도트 타일, 테두리 밝게·어둡게, 반짝 점)
+  var BT = {};
+  function blockT(c) {
+    if (BT[c]) return BT[c];
+    var g = new PIX.Grid(8, 8), base = COLORS[c], lt = PIX.hex(base, 0.4), dk = PIX.hex(base, -0.35), md = PIX.hex(base, -0.15);
+    g.rect(0, 0, 8, 8, base); g.rect(0, 0, 8, 1, lt); g.rect(0, 0, 1, 8, lt); g.rect(0, 7, 8, 1, dk); g.rect(7, 0, 1, 8, dk);
+    g.rect(2, 2, 4, 4, md); g.rect(2, 2, 3, 3, base); g.set(1, 1, '#ffffff'); g.set(2, 1, PIX.hex(base, 0.6));
+    BT[c] = g.toCanvas(); return BT[c];
+  }
   function cell(ctx, x, y, c, a) {
     ctx.globalAlpha = a == null ? 1 : a;
-    ctx.fillStyle = COLORS[c]; rrect(ctx, x + 1, y + 1, CS - 2, CS - 2, 4); ctx.fill();
-    ctx.fillStyle = 'rgba(255,255,255,0.3)'; ctx.fillRect(x + 3, y + 3, CS - 6, 4);
-    ctx.fillStyle = 'rgba(0,0,0,0.15)'; ctx.fillRect(x + 3, y + CS - 6, CS - 6, 3);
+    PIX.blit(ctx, blockT(c), x, y, CS, CS);
     ctx.globalAlpha = 1;
   }
   function drawBoard(ctx, s, p, x0, view) {
@@ -173,13 +183,14 @@
       var cs = cells(t, 0), mnx = 9, mxx = -9, mny = 9, mxy = -9;
       cs.forEach(function (q) { mnx = Math.min(mnx, q[0]); mxx = Math.max(mxx, q[0]); mny = Math.min(mny, q[1]); mxy = Math.max(mxy, q[1]); });
       var sc = 14, ox = nx + 36 - (mxx - mnx + 1) * sc / 2, oy = BY + 46 + i * 52 - (mxy - mny + 1) * sc / 2;
-      cs.forEach(function (q) { ctx.fillStyle = COLORS[t]; rrect(ctx, ox + (q[0] - mnx) * sc + 1, oy + (q[1] - mny) * sc + 1, sc - 2, sc - 2, 3); ctx.fill(); });
+      cs.forEach(function (q) { PIX.blit(ctx, blockT(t), ox + (q[0] - mnx) * sc, oy + (q[1] - mny) * sc, sc, sc); });
     });
     // 이름
     drawChar(ctx, p, x0 + 22, BY - 32, 16, { noShadow: true });
     txt(ctx, CHAR[p].name + (view.me === p ? ' (나)' : ''), x0 + 46, BY - 32, 16, CHAR[p].light, 'left');
     txt(ctx, b.lines + '줄', x0 + BW * CS, BY - 32, 15, 'rgba(255,255,255,0.75)', 'right', false);
     if (b.dead) { ctx.fillStyle = 'rgba(10,14,30,0.6)'; ctx.fillRect(x0, BY, BW * CS, BH * CS); txt(ctx, '끝!', x0 + BW * CS / 2, BY + BH * CS / 2, 36, '#fff'); }
+    if (b.msgT > 0) { ctx.globalAlpha = Math.min(1, b.msgT * 2); txtOutline(ctx, b.msg, x0 + BW * CS / 2, BY + BH * CS * 0.35 - (1.2 - b.msgT) * 20, 22, '#ffd24a'); ctx.globalAlpha = 1; }
     ctx.restore();
   }
   function render(ctx, s, view) {
