@@ -5,7 +5,7 @@
   var CW = 432, CH = 304, K = H / CH, X0 = (W - CW * K) / 2;
   var TICK = 1 / 27, GOAL = 15;
   var PGY = 244, PHALF = 32, BR = 20, BGY = 252, NETX = 216, NETTOP = 176;
-  var P_SPEED = 6, P_JUMP = 16, DIVE_X = 8, DIVE_VY = 5, LIE_T = 7, SWING_T = 6;
+  var P_SPEED = 6, P_JUMP = 16, DIVE_X = 8, DIVE_VY = 5, LIE_T = 7, SWING_T = 8;
 
   function newPlayer(p) { return { x: p ? 396 : 36, y: PGY, vy: 0, st: 0, sw: 0, dd: p ? -1 : 1, lie: 0, face: p ? -1 : 1, px: p ? 396 : 36, py: PGY, lock: 0, qj: 0, qh: 0, win: 0, hx: 0, hy: 0 }; }
   function serve(s, who) {
@@ -19,6 +19,18 @@
     s.wait = 1.6;
     return s;
   }
+  // 강타 방향 6가지: 중립(n) 앞(f) 뒤(b) 아래(d) 앞아래(df) 위(u)
+  // 스틱을 위-앞 대각으로 민 채 점프한 경우는 '앞'으로 봄 (이동하며 점프해도 시원하게 꽂히게)
+  function kindOf(dx, dy, f) {
+    var fw = dx * f;
+    if (dy > 0.45) return fw > 0.3 ? 'df' : 'd';
+    if (dy < -0.7 && Math.abs(dx) < 0.55) return 'u';
+    if (fw > 0.35) return 'f';
+    if (fw < -0.35) return 'b';
+    return 'n';
+  }
+  var PV = { n: [10, 0], f: [20, 0], b: [7, -9], d: [12, 25], df: [20, 40], u: [10, -20] };
+  var KRAW = { n: [0, 0], f: [1, 0], b: [-1, 0], d: [0, 1], df: [1, 1], u: [0, -1] };
   function dirs(inp) {
     return { x: Math.abs(inp.dx) > 0.35 ? sign(inp.dx) : 0, y: inp.dy < -0.45 ? -1 : inp.dy > 0.45 ? 1 : 0 };
   }
@@ -39,8 +51,9 @@
       o.x += d.x * P_SPEED;
       if (d.x) o.face = d.x;
       if (o.st === 0) {
-        if (d.y === -1 || jump) { o.vy = -P_JUMP; o.st = 1; o.qj = 0; ev(s, 'jump'); dust(s, o.x, PGY + PHALF, 4, 3); }
-        else if (hit && d.x) { o.st = 3; o.dd = d.x; o.vy = -DIVE_VY; o.qh = 0; ev(s, 'jump'); }
+        if (d.y === -1 || jump || (hit && o.rdy < -0.3)) { o.vy = -P_JUMP; o.st = 1; o.qj = 0; o.dq = 0; ev(s, 'jump'); dust(s, o.x, PGY + PHALF, 4, 3); }
+        else if (hit && d.x && !o.dq) { o.dq = 3; } // 다이빙은 잠깐 기다렸다가 (그 사이 점프하면 점프 강타로)
+        if (o.st === 0 && o.dq > 0 && --o.dq === 0) { if (d.x) { o.st = 3; o.dd = d.x; o.vy = -DIVE_VY; o.qh = 0; ev(s, 'jump'); } }
       } else if (o.st === 1 && hit) { o.st = 2; o.sw = SWING_T; o.qh = 0; ev(s, 'throw'); }
       else if (o.st === 2 && --o.sw <= 0) o.st = 1;
     }
@@ -73,15 +86,16 @@
     var o = s.pl[p], b = s.ball;
     var dx = b.x - o.x, dy = b.y - o.y;
     if (o.st === 4) dy = b.y - (o.y + 12); // 엎드리면 몸이 낮음
-    var touch = Math.abs(dx) <= PHALF && Math.abs(dy) <= PHALF;
+    var rr = o.st === 2 ? PHALF + 10 : PHALF; // 강타 중엔 판정을 조금 넉넉하게
+    var touch = Math.abs(dx) <= rr && Math.abs(dy) <= rr;
     if (!touch) { o.lock = 0; return; }
     if (o.lock) return;
     o.lock = 1; s.rally++;
     if (o.st === 2) {
       // 강타: 방향키로 8가지 길. 좌우를 누르면 더 멀리·세게, 위·아래는 높이
-      var sp = (Math.abs(o.hx) + 1) * 10;
-      b.vx = b.x < NETX ? sp : -sp;
-      b.vy = sp * o.hy * 2;
+      var v = PV[o.hk || 'n'];
+      b.vx = b.x < NETX ? v[0] : -v[0];
+      b.vy = v[1]; b.kind = o.hk || 'n';
       b.pw = 1; s.flash = 0.16; s.shake = 0.16; s.stop = 0.06; s.hitFx = { x: b.x, y: b.y, t: 0.3 };
       ev(s, 'spike');
     } else {
@@ -96,7 +110,7 @@
   function tick(s, inp) {
     s.tk++;
     var b = s.ball;
-    for (var p = 0; p < 2; p++) tickPlayer(s, p, dirs(inp[p]));
+    for (var p = 0; p < 2; p++) { var op = s.pl[p]; op.rdy = inp[p].dy; op.hk = kindOf(inp[p].dx, inp[p].dy, p ? -1 : 1); tickPlayer(s, p, dirs(inp[p])); }
     b.px = b.x; b.py = b.y;
     if (s.pointT > 0) { // 득점 뒤: 공은 통통 튀기만
       b.x += b.vx * 0.5; b.y += b.vy; b.vy += 1;
@@ -128,7 +142,7 @@
     for (var p = 0; p < 2; p++) {
       var o = s.pl[p];
       if (pressed(s, p, inp[p], 'a')) o.qj = 2;
-      if (pressed(s, p, inp[p], 'b')) o.qh = 2;
+      if (pressed(s, p, inp[p], 'b')) o.qh = 5; // 조금 일찍 눌러도 강타가 나가게
       if (o.win > 0) o.win -= DT;
     }
     if (s.stop > 0) { s.stop -= DT; return; } // 강타 순간 살짝 멈칫
@@ -246,13 +260,13 @@
   // 강타 6가지 길 중 상대에게서 가장 먼 곳에 떨어지는 길
   function aimAway(s, p) {
     var op = s.pl[1 - p], f = fwd(p), best = null, bd = -1;
-    for (var xd = 0; xd < 2; xd++) for (var yd = -1; yd <= 1; yd++) {
-      var sp = (xd + 1) * 10, b = { x: s.ball.x, y: s.ball.y, vx: s.ball.x < NETX ? sp : -sp, vy: sp * yd * 2 };
+    Object.keys(PV).forEach(function (k) {
+      var v = PV[k], b = { x: s.ball.x, y: s.ball.y, vx: s.ball.x < NETX ? v[0] : -v[0], vy: v[1] };
       var n = 0; while (!moveBall(b) && n < 80) n++;
-      if (mine(p, b.x)) continue;
-      var d = Math.abs(b.x - op.x) - (n > 30 ? 40 : 0); // 오래 떠 있으면 받기 쉬움
-      if (d > bd) { bd = d; best = [xd ? f : 0, yd]; }
-    }
+      if (mine(p, b.x)) return;
+      var d = Math.abs(b.x - op.x) - (n > 30 ? 40 : 0) - (k === 'b' || k === 'u' ? 50 : 0); // 오래 떠 있으면 받기 쉬움
+      if (d > bd) { bd = d; best = [KRAW[k][0] * f, KRAW[k][1]]; }
+    });
     return best;
   }
   function jumpY(i) { return PGY - (P_JUMP * i - i * (i - 1) / 2); } // 점프 i틱 뒤 높이
@@ -299,8 +313,9 @@
       if (o.st === 1 && ballMine && (close(n1, 1) || close(n2, 2)) && rnd(rs) < 0.5 + 0.4 * lvl) {
         hit = true;
         var nearNet = Math.abs(o.x - NETX) < 110, r = mem.kind;
-        dy = nearNet ? (r < 0.55 ? 1 : r < 0.8 ? 0 : -1) : (r < 0.3 ? 1 : r < 0.7 ? 0 : -1);
+        dy = nearNet ? (r < 0.6 ? 1 : r < 0.9 ? 0 : -1) : (r < 0.4 ? 1 : r < 0.88 ? 0 : -1);
         dx = r > 0.25 ? f : 0;
+        if (dy === -1) dx = 0; else if (nearNet && dy === 0 && r > 0.9) dx = -f; // 위로 띄우기 / 살짝 넘기기
         if (mem.smart) { var bestA = aimAway(s, p); if (bestA) { dx = bestA[0]; dy = bestA[1]; } }
       }
     }
