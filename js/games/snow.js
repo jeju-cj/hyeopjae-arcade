@@ -20,7 +20,7 @@
       var o = s.pl[p], i = inp[p], minX = p ? MID + 30 : PR + 6, maxX = p ? W - PR - 6 : MID - 30;
       var dodgeP = pressed(s, p, i, 'b');
       pressed(s, p, i, 'a');
-      o.stun = Math.max(0, o.stun - DT); o.dodgeCd = Math.max(0, o.dodgeCd - DT); o.inv = Math.max(0, o.inv - DT);
+      o.stun = Math.max(0, o.stun - DT); o.throwT = Math.max(0, (o.throwT || 0) - DT); o.dodgeCd = Math.max(0, o.dodgeCd - DT); o.inv = Math.max(0, o.inv - DT);
       if (o.ammo < 3) { o.reload += DT; if (o.reload > 1.1) { o.reload = 0; o.ammo++; } }
       if (s.start > 0) continue;
       var mvx = i.dx, mvy = i.dy, len = Math.sqrt(mvx * mvx + mvy * mvy);
@@ -78,37 +78,42 @@
     // 상대의 현재 위치를 향해 (모을수록 빠름)
     var d0 = dist(tg.x, tg.y, o.x, o.y), lead = d0 / sp * 0.2; // 살짝만 앞을 읽음: 움직이면 피할 수 있게
     var dx = tg.x + tg.vx * lead - o.x, dy = clamp(tg.y + tg.vy * lead, TOP + PR, BOT - PR) - o.y, d = Math.sqrt(dx * dx + dy * dy) || 1;
+    o.throwT = 0.2;
     s.balls.push({ x: o.x + dx / d * (PR + 6), y: o.y + dy / d * (PR + 6), vx: dx / d * sp, vy: dy / d * sp, owner: p, life: 2.5, big: o.charge > 0.8 });
     o.ammo--; o.reload = 0; o.face = sign(dx) || o.face;
     ev(s, 'throw');
   }
   function result(s) { return s.over > -2 && s.overT > 1.2 ? { winner: s.over } : null; }
 
+  var U = 4;
+  function bgPainter(c, w, h) { // 한라산 눈밭 (1/4 크기로 찍어 둠)
+    var top = Math.round(TOP / U), bot = Math.round(BOT / U), mid = Math.round(MID / U);
+    var sky = ['#a9cdf0', '#b8d6f3', '#c8e0f6', '#d8e9f8'];
+    for (var y = 0; y < top; y++) { c.fillStyle = sky[Math.min(3, Math.floor(y / top * 4))]; c.fillRect(0, y, w, 1); }
+    for (var x = 0; x < w; x++) { // 산
+      var hh = Math.max(0, 26 - Math.abs(x - w * 0.5) * 0.28), h2 = Math.max(0, 14 - Math.abs(x - w * 0.18) * 0.25), h3 = Math.max(0, 12 - Math.abs(x - w * 0.84) * 0.22);
+      var m = Math.max(hh, h2, h3) | 0; if (!m) continue;
+      for (var k = 0; k < m; k++) { var yy = top - k; c.fillStyle = k > m - 5 && hh >= m ? '#ffffff' : k > m - 3 ? '#e8f0fa' : (x + k) % 5 === 0 ? '#8aa3c2' : '#9cb4d0'; c.fillRect(x, yy, 1, 1); }
+    }
+    for (var y2 = top; y2 < h; y2++) { c.fillStyle = y2 % 7 === 0 ? '#eef4fb' : '#f6f9fd'; c.fillRect(0, y2, w, 1); }
+    for (var n = 0; n < 140; n++) { c.fillStyle = n % 4 ? '#dbe6f3' : '#c9d8ea'; c.fillRect((n * 47) % w, top + 2 + (n * 31) % (h - top - 2), n % 3 ? 2 : 1, 1); }
+    for (var y3 = top; y3 < bot; y3 += 4) { c.fillStyle = '#9fb6d6'; c.fillRect(mid, y3, 1, 2); }
+    // 눈 쌓인 나무
+    [[12, top + 2], [w - 16, top + 4], [w * 0.3 | 0, top - 1], [w * 0.7 | 0, top]].forEach(function (t) {
+      for (var k = 0; k < 9; k++) { var ww = (k >> 1) + 1; c.fillStyle = k % 3 === 0 ? '#ffffff' : '#2f6b4f'; c.fillRect(t[0] - ww, t[1] - 10 + k, ww * 2 + 1, 1); }
+      c.fillStyle = '#6e4a28'; c.fillRect(t[0], t[1] - 1, 1, 2);
+    });
+  }
+  var SNOWB = null, FORT = null;
+  function snowSpr() { if (!SNOWB) { var g = new PIX.Grid(7, 7); g.ell(3.5, 3.5, 3.2, 3.2, function (x, y, nx, ny) { return nx > 0.2 && ny > 0.2 ? '#cfdcee' : '#ffffff'; }); g.outline('#7d97ba'); SNOWB = g.toCanvas(); } return SNOWB; }
+  function fortSpr() { if (!FORT) { var g = new PIX.Grid(16, 12); g.ell(8, 7, 7.5, 5, function (x, y, nx, ny) { return ny > 0.4 || nx > 0.5 ? '#c9d9ee' : ny < -0.3 && nx < 0 ? '#ffffff' : '#e8f0fa'; }); g.rect(3, 4, 2, 1, '#ffffff'); g.outline('#8aa3c2'); FORT = g.toCanvas(); } return FORT; }
   function drawWorld(ctx, s, view) {
-    var g = ctx.createLinearGradient(0, 0, 0, H);
-    g.addColorStop(0, '#dfefff'); g.addColorStop(1, '#f7fbff');
-    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
-    // 먼 산
-    ctx.fillStyle = '#b9cbe0';
-    ctx.beginPath(); ctx.moveTo(0, TOP); ctx.quadraticCurveTo(250, 20, 480, 50); ctx.quadraticCurveTo(700, 20, W, TOP); ctx.lineTo(W, TOP); ctx.fill();
-    ctx.fillStyle = '#fff';
-    ctx.beginPath(); ctx.moveTo(380, 58); ctx.quadraticCurveTo(480, 38, 580, 58); ctx.lineTo(480, 52); ctx.fill();
-    ctx.fillStyle = '#f2f7fc'; ctx.fillRect(0, TOP, W, BOT - TOP + 30);
-    // 발자국 무늬
-    ctx.fillStyle = 'rgba(160,185,215,0.25)';
-    for (var i = 0; i < 50; i++) { ctx.beginPath(); ctx.ellipse((i * 131) % W, TOP + 20 + (i * 71) % (BOT - TOP), 6, 3, 0, 0, 7); ctx.fill(); }
-    // 가운데 선
-    ctx.strokeStyle = 'rgba(120,150,200,0.45)'; ctx.setLineDash([10, 10]); ctx.lineWidth = 3;
-    ctx.beginPath(); ctx.moveTo(MID, TOP); ctx.lineTo(MID, BOT); ctx.stroke(); ctx.setLineDash([]);
+    PIX.blit(ctx, PIX.lowres('snowbg', W, H, U, bgPainter), 0, 0, W, H);
     // 눈더미
     s.forts.forEach(function (f) {
-      if (f.hp <= 0) { ctx.fillStyle = 'rgba(200,215,235,0.6)'; ctx.beginPath(); ctx.ellipse(f.x, f.y + 12, 26, 9, 0, 0, 7); ctx.fill(); return; }
-      var r = f.r * (0.5 + f.hp / 8);
-      ctx.fillStyle = 'rgba(100,130,170,0.25)'; ctx.beginPath(); ctx.ellipse(f.x, f.y + r * 0.6, r, r * 0.35, 0, 0, 7); ctx.fill();
-      var gg = ctx.createRadialGradient(f.x - r * 0.3, f.y - r * 0.4, 2, f.x, f.y, r);
-      gg.addColorStop(0, '#ffffff'); gg.addColorStop(1, '#cfe0f2');
-      ctx.fillStyle = gg; ctx.beginPath(); ctx.ellipse(f.x, f.y, r, r * 0.8, 0, 0, 7); ctx.fill();
-      ctx.strokeStyle = '#a9c0db'; ctx.lineWidth = 2; ctx.stroke();
+      if (f.hp <= 0) { ctx.fillStyle = 'rgba(200,215,235,0.7)'; ctx.fillRect(Math.round((f.x - 24) / U) * U, Math.round((f.y + 8) / U) * U, 48, 8); return; }
+      var k = (0.5 + f.hp / 8) * f.r / 20, c = fortSpr();
+      PIX.blit(ctx, c, Math.round((f.x - c.width * U * k / 2) / U) * U, Math.round((f.y - c.height * U * k / 2) / U) * U, c.width * U * k, c.height * U * k);
     });
     // 선수
     var ord = [0, 1].sort(function (a, b) { return s.pl[a].y - s.pl[b].y; });
@@ -116,10 +121,8 @@
       var o = s.pl[p];
       var blink = o.inv > 0 && Math.floor(s.t * 20) % 2 === 0;
       ctx.save(); ctx.translate(o.x, o.y); ctx.rotate(upr(view, p)); ctx.translate(-o.x, -o.y);
-      drawChar(ctx, p, o.x, o.y, PR, { face: p ? -1 : 1, hurt: o.stun > 0, alpha: blink ? 0.5 : 1, squash: o.charging ? o.charge * 0.4 : 0 });
-      // 목도리
-      ctx.fillStyle = p ? '#3a6fd8' : '#e8433a';
-      ctx.fillRect(o.x - PR * 0.7, o.y + PR * 0.45, PR * 1.4, 6);
+      var an = s.over > -2 ? (s.over === p ? 'win' : 'hurt') : o.stun > 0 ? 'hurt' : o.dodge > 0 ? 'dive' : o.charging ? 'swing' : (o.throwT > 0 ? 'swing' : (Math.abs(o.vx) + Math.abs(o.vy) > 40 ? 'run' : 'idle'));
+      drawChar(ctx, p, o.x, o.y, PR, { face: p ? -1 : 1, anim: an, frame: an === 'swing' ? (o.charging ? 0 : 1) : null, t: s.t, phase: p * 0.5, alpha: blink ? 0.5 : 1 });
       // 손의 눈덩이 + 모으기 표시
       if (o.charging) {
         ctx.fillStyle = '#fff'; ctx.strokeStyle = '#9db6d4'; ctx.lineWidth = 2;
@@ -138,16 +141,16 @@
     // 눈덩이
     s.balls.forEach(function (b) {
       ctx.fillStyle = 'rgba(80,110,150,0.2)'; ctx.beginPath(); ctx.ellipse(b.x, b.y + 10, BALLR, 3, 0, 0, 7); ctx.fill();
-      ctx.fillStyle = '#fff'; ctx.strokeStyle = b.big ? '#ff7a45' : '#8fa8c8'; ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.arc(b.x, b.y, b.big ? BALLR + 3 : BALLR, 0, 7); ctx.fill(); ctx.stroke();
+      var br = b.big ? BALLR + 4 : BALLR + 1; PIX.blit(ctx, snowSpr(), Math.round(b.x - br), Math.round(b.y - br), br * 2, br * 2);
+      if (b.big) { ctx.fillStyle = 'rgba(255,140,80,0.8)'; ctx.fillRect(Math.round(b.x - b.vx * 0.03) - 3, Math.round(b.y - b.vy * 0.03) - 3, 6, 6); }
     });
     s.fx.forEach(function (f) {
       ctx.fillStyle = 'rgba(255,255,255,' + f.t * 2 + ')';
-      for (var i = 0; i < 6; i++) { var a = i * 1.05; ctx.beginPath(); ctx.arc(f.x + Math.cos(a) * (0.4 - f.t) * 60, f.y + Math.sin(a) * (0.4 - f.t) * 60, 4, 0, 7); ctx.fill(); }
+      for (var i = 0; i < 8; i++) { var a = i * 0.785; ctx.fillRect(Math.round((f.x + Math.cos(a) * (0.4 - f.t) * 70) / U) * U, Math.round((f.y + Math.sin(a) * (0.4 - f.t) * 70) / U) * U, U * 2, U * 2); }
     });
     // 내리는 눈
     ctx.fillStyle = 'rgba(255,255,255,0.9)';
-    for (var n = 0; n < 40; n++) { var x = (n * 97 + s.t * 20 * (1 + n % 3)) % W, y = (n * 53 + s.t * 40 * (1 + n % 2)) % H; ctx.beginPath(); ctx.arc(x, y, 1.5 + n % 3, 0, 7); ctx.fill(); }
+    for (var n = 0; n < 40; n++) { var x = (n * 97 + s.t * 20 * (1 + n % 3)) % W, y = (n * 53 + s.t * 40 * (1 + n % 2)) % H; ctx.fillRect(Math.round(x / U) * U, Math.round(y / U) * U, n % 3 ? U : U * 2, n % 3 ? U : U * 2); }
   }
   function heart(ctx, x, y, r) {
     ctx.beginPath(); ctx.moveTo(x, y + r); ctx.bezierCurveTo(x - r * 2, y - r * 0.5, x - r * 0.6, y - r * 1.8, x, y - r * 0.5);
