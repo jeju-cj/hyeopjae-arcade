@@ -174,6 +174,14 @@
     }
   }
   function drawMold(ctx, s, p, i) {
+    var mr = moldRect(p, i);
+    var q = []; MQ = q;
+    PIX.pixelate(ctx, Math.floor((mr.x - 12) / 3) * 3, Math.floor((mr.y - 56) / 3) * 3, mr.w + 24, mr.h + 72, 3, function (t) { drawMoldV(t, s, p, i); });
+    MQ = null; q.forEach(function (a) { txt.apply(null, [ctx].concat(a)); });
+  }
+  var MQ = null;
+  function mtxt(c) { var a = Array.prototype.slice.call(arguments, 1); if (MQ) MQ.push(a); else txt.apply(null, [c].concat(a)); }
+  function drawMoldV(ctx, s, p, i) {
     var r = moldRect(p, i), m = s.sh[p].molds[i], cx = r.x + r.w / 2, cy = r.y + r.h / 2;
     // 무쇠 틀
     ctx.fillStyle = '#2a2a2e'; rrect(ctx, r.x - 4, r.y - 4, r.w + 8, r.h + 8, 14); ctx.fill();
@@ -194,7 +202,7 @@
         // 기포
         ctx.fillStyle = 'rgba(255,255,255,0.6)';
         for (var b = 0; b < 4; b++) { var ph = (s.t * 0.8 + b * 0.27) % 1; ctx.beginPath(); ctx.arc(cx - 20 + b * 13, cy - 4 + (b % 2) * 8, 2 + ph * 2, 0, 7); ctx.fill(); }
-        txt(ctx, '속 넣기', cx, r.y + r.h + 14, 12, '#ffe7a8');
+        mtxt(ctx, '속 넣기', cx, r.y + r.h + 14, 12, '#ffe7a8');
       }
     } else if (m.st === 2 || m.st === 3) {
       var top = m.st === 2 ? Math.min(m.a * 0.35, 1.6) : m.a, under = m.st === 2 ? m.a : m.b;
@@ -218,17 +226,21 @@
       ctx.fillStyle = under > PERFECT_HI ? '#ff6a3d' : under >= GOLD ? '#7dff7a' : '#ffd36b';
       ctx.beginPath(); ctx.arc(gx + gw * Math.min(1, under / BURN), gy, 5, 0, 7); ctx.fill();
       if (m.t <= 0 && under > 1.2) steam(ctx, cx, r.y + 6, s.t + i * 0.37, under > PERFECT_HI ? 4 : 2, under > PERFECT_HI + 1);
-      if (m.t <= 0 && under >= GOLD && under <= PERFECT_HI) txt(ctx, m.st === 2 ? '뒤집기!' : '꺼내기!', cx, r.y - 10, 13, '#b8ffb0');
-      if (m.t <= 0 && under > PERFECT_HI) txt(ctx, '타요!', cx, r.y - 10, 13, '#ffb08a');
+      if (m.t <= 0 && under >= GOLD && under <= PERFECT_HI) mtxt(ctx, m.st === 2 ? '뒤집기!' : '꺼내기!', cx, r.y - 10, 13, '#b8ffb0');
+      if (m.t <= 0 && under > PERFECT_HI) mtxt(ctx, '타요!', cx, r.y - 10, 13, '#ffb08a');
     } else if (m.st === 4) {
       drawFish(ctx, cx, cy, fw, fh, '#2b1d16');
       steam(ctx, cx, r.y + 4, s.t + i, 5, true);
-      txt(ctx, '탔어요 · 눌러서 버리기', cx, r.y + r.h + 14, 11, '#ff9c80');
+      mtxt(ctx, '탔어요 · 눌러서 버리기', cx, r.y + r.h + 14, 11, '#ff9c80');
     } else {
-      txt(ctx, '+', cx, cy, 26, 'rgba(255,255,255,0.18)');
+      mtxt(ctx, '+', cx, cy, 26, 'rgba(255,255,255,0.18)');
     }
   }
   function drawCustomer(ctx, s, c, sc) {
+    var R = 22 * sc;
+    PIX.pixelate(ctx, Math.floor((c.x - R * 2.2) / 3) * 3, Math.floor((c.y - R * 2.4) / 3) * 3, R * 4.4, R * 5, 3, function (t) { drawCustomerV(t, s, c, sc); });
+  }
+  function drawCustomerV(ctx, s, c, sc) {
     var bob = c.st === 'walk' || (c.st !== 'wait' && c.t > 0.7) ? Math.abs(Math.sin(c.t * 10)) * 4 : Math.sin(s.t * 2 + c.id) * 1;
     var hop = c.st === 'happy' && c.t < 0.7 ? Math.sin(c.t / 0.7 * Math.PI) * 18 : 0;
     var x = c.x, y = c.y - bob * sc - hop, r = 22 * sc, legSw = c.st === 'walk' ? Math.sin(c.t * 10) * 6 : 0;
@@ -352,6 +364,11 @@
     txt(ctx, (view.me === p ? '나 · ' : '') + CHAR[p].name + ' · 손님 ' + sh.served + '명', mxx, 50, 13, 'rgba(255,255,255,0.8)', p ? 'right' : 'left', false);
   }
   function render(ctx, s, view) {
+    PIX.pixelate(ctx, 0, 0, W, H, 4, function (c) { drawBack(c, s); });
+    drawShop(ctx, s, 0, view); drawShop(ctx, s, 1, view);
+    renderRest(ctx, s, view);
+  }
+  function drawBack(ctx, s) {
     // 바다·하늘·길
     var g = ctx.createLinearGradient(0, 0, 0, 240);
     g.addColorStop(0, '#ffb98a'); g.addColorStop(0.35, '#ffd9a8'); g.addColorStop(0.36, '#3fb4c8'); g.addColorStop(0.62, '#7fd6d6'); g.addColorStop(0.63, '#f1dfb2'); g.addColorStop(1, '#e8cf98');
@@ -363,7 +380,8 @@
     // 가운데 길
     ctx.fillStyle = '#e1c48c'; ctx.beginPath(); ctx.moveTo(W / 2 - 40, 150); ctx.lineTo(W / 2 + 40, 150); ctx.lineTo(W / 2 + 84, H); ctx.lineTo(W / 2 - 84, H); ctx.fill();
     ctx.fillStyle = 'rgba(160,120,70,0.25)'; for (var k = 0; k < 12; k++) ctx.fillRect(W / 2 - 50 + (k * 37) % 100, 260 + (k * 53) % 260, 4, 3);
-    drawShop(ctx, s, 0, view); drawShop(ctx, s, 1, view);
+  }
+  function renderRest(ctx, s, view) {
     // 손님: 뒤에서부터
     var list = s.cust.slice().sort(function (a, b) { return a.y - b.y; });
     list.forEach(function (c) { var sc = (c.st === 'walk' || c.st === 'wait') ? queueSpot(c.qi || 0).sc : 0.9; drawCustomer(ctx, s, c, c.st === 'walk' && c.qi > 0 ? Math.min(sc, 0.75) : sc); });

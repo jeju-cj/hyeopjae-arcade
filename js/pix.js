@@ -152,5 +152,16 @@ var PIX = (function () {
     return cache[k];
   }
   function blit(ctx, c, x, y, w, h) { var sm = ctx.imageSmoothingEnabled; ctx.imageSmoothingEnabled = false; ctx.drawImage(c, x, y, w, h); ctx.imageSmoothingEnabled = sm; }
-  return { Grid: Grid, hex: hex, mk: mk, charSprite: charSprite, drawChar: drawCharPix, lowres: lowres, blit: blit, cache: cache };
+  // 벡터 그림을 낮은 해상도로 그린 뒤 크게 늘려 도트처럼 보이게 (k배 도트)
+  var pool = {};
+  function pixelate(ctx, x, y, w, h, k, fn) {
+    var cw = Math.ceil(w / k), ch = Math.ceil(h / k), key = cw + 'x' + ch;
+    var c = pool[key] || (pool[key] = mk(cw, ch)), t = c.getContext('2d');
+    t.setTransform(1, 0, 0, 1, 0, 0); t.clearRect(0, 0, cw, ch);
+    t.setTransform(1 / k, 0, 0, 1 / k, -x / k, -y / k);
+    t.imageSmoothingEnabled = false;
+    fn(t);
+    blit(ctx, c, x, y, cw * k, ch * k);
+  }
+  return { pixelate: pixelate, Grid: Grid, hex: hex, mk: mk, charSprite: charSprite, drawChar: drawCharPix, lowres: lowres, blit: blit, cache: cache };
 })();
