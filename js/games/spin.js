@@ -1,8 +1,8 @@
 'use strict';
 // 11. 팽이 대결 — 접시 경기장에서 부딪쳐 밖으로 밀어내거나, 상대 팽이를 먼저 멈추게
 (function () {
-  var CX = W / 2, CY = 306, AR = 214, TR = 30, ROUNDS = 2; // 2판 먼저
-  var SPIN0 = 100, PULL = 300, FR = 0.3, NUDGE = 300, DASH = 380, DASH_COST = 3;
+  var CX = W / 2, CY = 306, AR = 214, TR = 30, ROUNDS = 3; // 3점 먼저 (밀어내기 2점, 오래 돌기 1점)
+  var SPIN0 = 100, PULL = 380, FR = 0.3, NUDGE = 300, DASH = 380, DASH_COST = 3;
   function newRound(s) {
     s.tp = [0, 1].map(function (p) {
       var a = p ? 0 : Math.PI, d = AR * 0.62;
@@ -35,7 +35,11 @@
       // 접시 비탈: 가운데로 끌림
       t.vx -= dx / d * PULL * (d / AR) * DT; t.vy -= dy / d * PULL * (d / AR) * DT;
       // 가장자리 턱: 밖으로 나가는 힘을 조금 잡아 줌 (아슬아슬 버티기)
-      var vo = (t.vx * dx + t.vy * dy) / d; if (d > AR - 24 && vo > 0) { var k2 = vo * (1 - Math.pow(0.3, DT)); t.vx -= dx / d * k2; t.vy -= dy / d * k2; }
+      var vo = (t.vx * dx + t.vy * dy) / d;
+      if (d > AR - 30 && vo > 0) { var k2 = vo * (1 - Math.pow(0.04, DT)); t.vx -= dx / d * k2; t.vy -= dy / d * k2; }
+      // 접시 턱: 세게 밀려야만 넘어감. 약하면 튕겨 돌아옴 (회전이 많을수록 잘 버팀)
+      var lip = 80 + t.spin * 0.9;
+      if (d > AR - 4 && vo > 0 && vo < lip) { t.vx -= dx / d * vo * 1.5; t.vy -= dy / d * vo * 1.5; t.x = CX + dx / d * (AR - 4); t.y = CY + dy / d * (AR - 4); ev(s, 'wall'); }
       // 조작: 살짝 밀기 (돌수록 잘 움직임)
       var len = Math.sqrt(i2.dx * i2.dx + i2.dy * i2.dy);
       if (len > 0.2) { var ux = i2.dx / Math.max(1, len), uy = i2.dy / Math.max(1, len); t.vx += ux * NUDGE * DT * (0.5 + t.spin / SPIN0 * 0.5); t.vy += uy * NUDGE * DT * (0.5 + t.spin / SPIN0 * 0.5); }
@@ -65,7 +69,7 @@
         var rv = (b.vx - a.vx) * nx + (b.vy - a.vy) * ny;
         if (rv < 0) {
           // 더 빨리 도는 쪽, 그리고 들이받은 쪽이 덜 밀리고 회전도 덜 잃음
-          var ra = a.spin / (a.spin + b.spin), imp = -rv * 1.8 + 140;
+          var ra = a.spin / (a.spin + b.spin), imp = -rv * 1.45 + 60;
           var ap = Math.max(0, a.vx * nx + a.vy * ny), bp = Math.max(0, -(b.vx * nx + b.vy * ny)), att = (ap + 20) / (ap + bp + 40);
           var wa = clamp((1 - ra) * 0.5 + (1 - att) * 0.5, 0.15, 0.85);
           a.vx -= nx * imp * wa; a.vy -= ny * imp * wa;
@@ -83,9 +87,10 @@
     var l0 = a.out || a.dead, l1 = b.out || b.dead;
     if (l0 || l1) {
       var w = l0 && l1 ? -1 : l0 ? 1 : 0;
-      if (w >= 0) s.wins[w]++;
+      var ko = w >= 0 && (w ? a.out : b.out);
+      if (w >= 0) s.wins[w] = Math.min(ROUNDS, s.wins[w] + (ko ? 2 : 1));
       if (w >= 0 && s.wins[w] >= ROUNDS) { s.over = w; s.msg = CHAR[w].name + ' 승리!'; ev(s, 'win'); }
-      else { s.roundOver = 1.8; s.rmsg = w < 0 ? '둘 다 멈췄어요! 다시' : CHAR[w].name + ' ' + s.round + '판 승!' + ((w ? l0 : l1) && (w ? a.out : b.out) ? ' (밀어내기)' : ' (오래 돌기)'); ev(s, 'score'); }
+      else { s.roundOver = 1.8; s.rmsg = w < 0 ? '둘 다 멈췄어요! 다시' : CHAR[w].name + (ko ? ' 밀어내기! +2점' : ' 오래 돌기 +1점'); ev(s, 'score'); }
     }
   }
   function result(s) { return s.over > -2 && s.overT > 1.4 ? { winner: s.over } : null; }
@@ -143,10 +148,10 @@
         ctx.fillStyle = 'rgba(255,255,255,0.12)'; rrect(ctx, x0, 172, 120, 14, 7); ctx.fill();
         ctx.fillStyle = t.spin > 40 ? '#7bd14a' : t.spin > 20 ? '#ffd23f' : '#ff5d5d'; rrect(ctx, x0, 172, 120 * Math.max(0, t.spin) / SPIN0, 14, 7); ctx.fill();
         txt(ctx, '회전', x0 + 60, 200, 12, 'rgba(255,255,255,0.6)', 'center', false);
-        txt(ctx, (s.wins[p] >= 1 ? '★' : '☆') + (s.wins[p] >= 2 ? '★' : '☆'), x0 + 60, 226, 18, '#ffd24a');
+        txt(ctx, '★★★'.slice(0, s.wins[p]) + '☆☆☆'.slice(s.wins[p]), x0 + 60, 226, 18, '#ffd24a');
       }
     }
-    scoreHud(ctx, view, s.wins[0], s.wins[1], s.round + '판 · 2판 먼저');
+    scoreHud(ctx, view, s.wins[0], s.wins[1], '3점 먼저 · 밀어내기 2점');
     if (s.start > 0 && s.over < -1) banner(ctx, s.round === 1 ? '팽이 대결' : s.round + '판', '스틱으로 밀고 돌진! 밖으로 밀어내거나 오래 버티면 이겨요');
     else if (s.roundOver > 0 && s.over < -1) banner(ctx, s.rmsg, s.wins[0] + ' : ' + s.wins[1]);
     if (s.over > -2) banner(ctx, s.msg);
@@ -194,7 +199,7 @@
     bands: ['#22304f', '#141c33'],
     local: { bg: '#141c33', shared: true, crop: [CX - AR - 140, CY - AR - 30, AR * 2 + 280, AR * 2 + 60], edge: CX + AR + 26 },
     shakeOn: { lose: 6 },
-    help: '스틱으로 내 팽이를 밀고, 돌진을 누르면 확 튀어 나가요(회전을 조금 써요). 상대를 접시 밖으로 밀어내거나, 상대보다 오래 돌면 이겨요. 회전이 많을수록 덜 밀리고 잘 밀어요. 2판 먼저 이기면 승리.',
+    help: '스틱으로 내 팽이를 밀고, 돌진을 누르면 확 튀어 나가요(회전을 조금 써요). 상대를 접시 밖으로 밀어내면 2점, 상대보다 오래 돌면 1점이에요. 접시 턱이 있어서 세게 들이받아야 넘어가고, 회전이 많을수록 잘 버티고 잘 밀어요. 3점 먼저 내면 승리.',
     create: create, step: step, render: render, ai: ai, result: result
   });
 })();
