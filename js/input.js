@@ -61,7 +61,7 @@ var Input = (function () {
     var inp = c.pl.inp;
     if (c.type === 'btn') { inp[c.key] = true; inp[c.key + 'n']++; if (navigator.vibrate) navigator.vibrate(8); }
     else if (c.type === 'hold') { applyHold(c.pl); }
-    else if (c.type === 'stick') { c.pl.stick = pt; }
+    else if (c.type === 'stick') { pt.ox = c.hx; pt.oy = c.hy; c.pl.stick = pt; stickVec(pt, inp); }
     else if (c.type === 'drag') { setDrag(c.pl, x, y); }
     else if (c.type === 'tap') { var w = toWorld(x, y); inp.tx = w.x; inp.ty = w.y; inp.an++; inp.a = true; }
   }
@@ -70,11 +70,8 @@ var Input = (function () {
     e.preventDefault();
     pt.x = e.offsetX; pt.y = e.offsetY;
     var c = pt.c, inp = c.pl.inp;
-    if (c.type === 'stick') {
-      var dx = pt.x - pt.ox, dy = pt.y - pt.oy, rad = clamp(Math.min(cw, ch) * 0.09, 34, 70), d = Math.sqrt(dx * dx + dy * dy);
-      if (d > rad) { pt.ox = pt.x - dx / d * rad; pt.oy = pt.y - dy / d * rad; dx = pt.x - pt.ox; dy = pt.y - pt.oy; d = rad; }
-      inp.dx = d < rad * 0.18 ? 0 : dx / rad; inp.dy = d < rad * 0.18 ? 0 : dy / rad;
-    } else if (c.type === 'drag') setDrag(c.pl, pt.x, pt.y);
+    if (c.type === 'stick') stickVec(pt, inp);
+    else if (c.type === 'drag') setDrag(c.pl, pt.x, pt.y);
     else if (c.type === 'hold') applyHold(c.pl);
   }
   function up(e) {
@@ -86,6 +83,12 @@ var Input = (function () {
     else if (c.type === 'drag') { inp.tp = false; }
     else if (c.type === 'tap') { inp.a = false; }
     else if (c.type === 'hold') applyHold(c.pl);
+  }
+  // 고정 조이스틱: 정해진 자리를 가운데로 보고 손가락 방향만큼 기울임
+  function stickVec(pt, inp) {
+    var dx = pt.x - pt.ox, dy = pt.y - pt.oy, rad = clamp(Math.min(cw, ch) * 0.09, 34, 70), d = Math.sqrt(dx * dx + dy * dy);
+    if (d > rad) { dx = dx / d * rad; dy = dy / d * rad; d = rad; }
+    inp.dx = d < rad * 0.18 ? 0 : dx / rad; inp.dy = d < rad * 0.18 ? 0 : dy / rad;
   }
   function applyHold(pl) {
     var L = false, R = false, D = false;
