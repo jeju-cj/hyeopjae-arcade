@@ -16,7 +16,7 @@ var PIX = (function () {
   Grid.prototype.ell = function (cx, cy, rx, ry, f) { // f(x,y,nx,ny) → 색
     for (var y = Math.floor(cy - ry - 1); y <= cy + ry + 1; y++) for (var x = Math.floor(cx - rx - 1); x <= cx + rx + 1; x++) {
       var nx = (x + 0.5 - cx) / rx, ny = (y + 0.5 - cy) / ry;
-      if (nx * nx + ny * ny <= 1) this.set(x, y, typeof f === 'function' ? f(x, y, nx, ny) : f);
+      if (nx * nx + ny * ny <= 1) { var cc = typeof f === 'function' ? f(x, y, nx, ny) : f; if (cc) this.set(x, y, cc); }
     }
   };
   Grid.prototype.rect = function (x, y, w, h, c) { for (var j = 0; j < h; j++) for (var i = 0; i < w; i++) this.set(x + i, y + j, c); };
