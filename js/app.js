@@ -384,7 +384,7 @@
         q.forEach(function (it) {
           ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
           if (r2.rot) { ctx.translate(r2.x + r2.w, r2.y + r2.h); ctx.rotate(Math.PI); } else ctx.translate(r2.x, r2.y);
-          if (it[0] === 'score') { ctx.translate(r2.w / 2 - W / 2 * kk, Math.min((Math.min(W, fld.cx + fld.cw) - (fld.cx + fld.cw / 2)) * fld.sc + 4, r2.h - 80 * kk)); ctx.scale(kk, kk); scoreHud(ctx, { me: k2, swap: k2 === 1 }, it[1], it[2], it[3]); }
+          if (it[0] === 'score') { ctx.translate(r2.w / 2 - W / 2 * kk, Math.min(((G.local.edge != null ? G.local.edge : Math.min(W, fld.cx + fld.cw)) - (fld.cx + fld.cw / 2)) * fld.sc + 4, r2.h - 80 * kk)); ctx.scale(kk, kk); scoreHud(ctx, { me: k2, swap: k2 === 1 }, it[1], it[2], it[3]); }
           else { ctx.translate(r2.w / 2 - W / 2 * kk, r2.h * 0.42 - H / 2 * kk); ctx.scale(kk, kk); banner(ctx, it[1], it[2]); }
         });
       }
