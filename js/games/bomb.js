@@ -12,7 +12,10 @@
       else if (rnd(s) < 0.62) v = CRATE;
       m.push(v);
     }
-    [[0, 0], [1, 0], [0, 1], [2, 0], [0, 2], [CW - 1, CH - 1], [CW - 2, CH - 1], [CW - 1, CH - 2], [CW - 3, CH - 1], [CW - 1, CH - 3]].forEach(function (c) { m[idx(c[0], c[1])] = EMPTY; });
+    // 시작 자리 둘레는 넉넉히 비워 둠 (처음부터 움직일 수 있게)
+    [[0, 0], [1, 0], [2, 0], [3, 0], [0, 1], [0, 2], [0, 3], [2, 1], [1, 2]].forEach(function (c) {
+      m[idx(c[0], c[1])] = EMPTY; m[idx(CW - 1 - c[0], CH - 1 - c[1])] = EMPTY;
+    });
     s.map = m; s.items = {}; s.bombs = []; s.flames = []; s.rt = 0; s.shrinkI = 0; s.shrinkT = 0;
     s.pl = [0, 1].map(function (p) { return { x: p ? CW - 1 : 0, y: p ? CH - 1 : 0, alive: true, range: 2, max: 1, spd: 3.6, face: p ? -1 : 1, walk: 0, deadT: 0 }; });
     s.roundOver = 0; s.start = 1.5; s.rmsg = '';
@@ -249,7 +252,7 @@
     ctx.restore();
     if (view.field) { // 한 폰 둘이서: 지도만, 점수는 따로
       scoreHud(ctx, view, s.wins[0], s.wins[1], s.round + '라운드 · ' + ROUNDS + '승 먼저');
-      if (s.start > 0 && s.over < -1) banner(ctx, s.round + '라운드', '상대 불꽃에 닿으면 쓰러져요');
+      if (s.start > 0 && s.over < -1) banner(ctx, s.round + '라운드', '상자는 폭탄으로 부숴요. 상대 불꽃에 닿으면 쓰러져요');
       if (s.roundOver > 0 && s.over < -1) banner(ctx, s.rmsg);
       if (s.over > -2) banner(ctx, s.msg);
       return;
@@ -267,7 +270,7 @@
     }
     txt(ctx, s.round + '라운드 · 상대를 쓰러뜨리면 1승', W / 2, 20, 15, 'rgba(255,255,255,0.8)');
     txt(ctx, ROUNDS + '승 먼저', OX / 2, OY + 250, 13, 'rgba(255,255,255,0.5)', 'center', false);
-    if (s.start > 0 && s.over < -1) banner(ctx, s.round + '라운드', '내 폭탄 불꽃은 괜찮아요. 상대 불꽃에 닿으면 쓰러져요');
+    if (s.start > 0 && s.over < -1) banner(ctx, s.round + '라운드', '감귤 상자는 폭탄으로 부숴 길을 내요. 내 불꽃은 괜찮아요');
     if (s.roundOver > 0 && s.over < -1) banner(ctx, s.rmsg);
     if (s.over > -2) banner(ctx, s.msg);
   }

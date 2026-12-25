@@ -285,6 +285,7 @@
     id: 'bubble', name: '방울 가두기', sub: '밤바다 게 잡기', color: '#47c1d8',
     controls: 'stick', mirror: false, labels: { a: '방울', b: '점프' },
     local: { crop: [0, 0, W, H] },
+    shakeOn: { score: 5, lose: 7, trap: 3 }, // 이 일이 생기면 화면이 살짝 흔들림
     help: '방울을 쏴서 게를 가두고, 몸으로 부딪혀 터뜨리면 점수! 상대도 방울에 가둘 수 있어요. 점프를 누른 채 방울 위로 떨어지면 밟고 튀어 올라요. 90초 동안 점수가 높은 쪽이 이겨요.',
     create: create, step: step, render: render, ai: ai, result: result
   });

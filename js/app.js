@@ -249,7 +249,18 @@
     var d = G.aiNoDelay ? 0 : LV[level].delay;
     return aiQ.length > d ? aiQ.shift() : aiQ[0];
   }
-  function playEv(st) { if (st.ev && st.ev.length) { st.ev.forEach(function (e) { SFX.play(e); }); st.ev = []; } }
+  // 소리 + (게임이 정해 둔) 화면 흔들림 + 짧은 진동
+  var BUZZ = { boom: 30, goal: 25, score: 18, lose: 40, spike: 15, tetra: 25, garbage: 20 }, appShake = 0;
+  function playEv(st) {
+    if (st.ev && st.ev.length) {
+      st.ev.forEach(function (e) {
+        SFX.play(e);
+        if (G && G.shakeOn && G.shakeOn[e]) appShake = Math.max(appShake, G.shakeOn[e]);
+        if (BUZZ[e] && navigator.vibrate) { try { navigator.vibrate(BUZZ[e]); } catch (er) { } }
+      });
+      st.ev = [];
+    }
+  }
   function tick() {
     if (mode === 'solo') { G.step(s, [conv(Input.get(0)), aiInput()]); playEv(s); }
     else if (mode === 'local') { G.step(s, [convL(Input.get(0), 0), convL(Input.get(1), 1)]); playEv(s); }
@@ -344,9 +355,11 @@
     if (!s || !G) return;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.fillStyle = '#0b1020'; ctx.fillRect(0, 0, cv.width, cv.height);
+    appShake = Math.max(0, appShake - 0.6);
+    var shx = appShake ? Math.sin(performance.now() * 0.09) * appShake * dpr : 0, shy = appShake ? Math.cos(performance.now() * 0.07) * appShake * 0.6 * dpr : 0;
     if (split && shared) {
       var rg2 = splitRegions();
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.setTransform(dpr, 0, 0, dpr, shx, shy);
       ctx.translate(fld.ox, fld.h - fld.oy); ctx.rotate(-Math.PI / 2); ctx.scale(fld.sc, fld.sc); ctx.translate(-fld.cx, -fld.cy);
       ctx.save(); ctx.beginPath(); ctx.rect(fld.cx, fld.cy, fld.cw, fld.ch); ctx.clip();
       HUDQ = [];
@@ -366,7 +379,7 @@
       var rg = splitRegions();
       for (var k = 0; k < 2; k++) {
         var r = rg[k];
-        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.setTransform(dpr, 0, 0, dpr, shx, shy);
         if (r.rot) { ctx.translate(r.x + r.w, r.y + r.h); ctx.rotate(Math.PI); } else ctx.translate(r.x, r.y);
         var hf2 = half[k];
         ctx.translate(hf2.ox, hf2.oy); ctx.scale(hf2.sc, hf2.sc); ctx.translate(-hf2.cx, -hf2.cy);
@@ -377,7 +390,7 @@
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.fillStyle = 'rgba(255,255,255,0.25)'; ctx.fillRect(0, rg[0].y - 1, rg[0].w, 2);
     } else {
-      ctx.setTransform(dpr * scale, 0, 0, dpr * scale, dpr * offX, dpr * offY);
+      ctx.setTransform(dpr * scale, 0, 0, dpr * scale, dpr * offX + shx, dpr * offY + shy);
       ctx.save(); ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.clip();
       G.render(ctx, s, view);
       ctx.restore();
