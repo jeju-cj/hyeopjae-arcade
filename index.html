@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>협재오락실</title>
+<meta name="theme-color" content="#14182e">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div id="app">
+  <!-- 첫 화면 -->
+  <section id="home" class="screen on">
+    <header class="hero">
+      <div class="sign"><span class="neon">협재</span><span class="neon2">오락실</span></div>
+      <p class="tag">친구랑 폰으로 가볍게 1대1 한 판</p>
+    </header>
+    <div id="cards" class="cards"></div>
+    <div class="homebtns">
+      <button id="btnJoin" class="big ghost">방 코드로 들어가기</button>
+    </div>
+    <footer class="foot">
+      <button id="btnSound" class="chip">소리 켜짐</button>
+      <span class="ver">v1.0.0</span>
+    </footer>
+  </section>
+
+  <!-- 게임 고르면 나오는 판 -->
+  <div id="sheet" class="modal">
+    <div class="panel">
+      <button class="x" data-close>✕</button>
+      <canvas id="sheetThumb" width="480" height="270"></canvas>
+      <h2 id="sheetName"></h2>
+      <p id="sheetHelp" class="help"></p>
+      <div class="modes">
+        <button id="mSolo" class="big">혼자 연습 <small>컴퓨터와 대결</small></button>
+        <div class="seg" id="lvlSeg"><button data-l="0">쉬움</button><button data-l="1" class="sel">보통</button><button data-l="2">어려움</button></div>
+        <button id="mLocal" class="big alt">한 폰 둘이서 <small>화면 왼쪽·오른쪽 나눠서</small></button>
+        <button id="mHost" class="big hot">친구와 대결 <small>방 만들고 코드 알려 주기</small></button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 방 (온라인) -->
+  <section id="room" class="screen">
+    <button class="back" id="roomBack">← 나가기</button>
+    <div class="roomBox">
+      <p class="lbl" id="roomLbl">방 코드</p>
+      <div class="code" id="roomCode">----</div>
+      <button id="btnShare" class="chip">링크 보내기</button>
+      <p class="status" id="roomStatus">연결 준비 중…</p>
+      <div id="roomGames" class="minicards"></div>
+      <button id="btnStart" class="big hot" disabled>시작</button>
+      <p class="hint" id="roomHint">같은 와이파이가 아니어도 돼요. 친구가 첫 화면에서 '방 코드로 들어가기'를 누르고 코드를 넣으면 돼요.</p>
+    </div>
+  </section>
+
+  <!-- 코드 넣기 -->
+  <div id="joinModal" class="modal">
+    <div class="panel small">
+      <button class="x" data-close>✕</button>
+      <h2>방 코드 넣기</h2>
+      <input id="joinCode" inputmode="numeric" maxlength="4" placeholder="0000" autocomplete="off">
+      <button id="btnJoinGo" class="big hot">들어가기</button>
+      <p class="status" id="joinStatus"></p>
+    </div>
+  </div>
+
+  <!-- 게임 화면 -->
+  <section id="play" class="screen">
+    <canvas id="cv"></canvas>
+    <button id="btnQuit" class="quit">✕</button>
+    <div id="netInfo" class="netinfo"></div>
+    <div id="rotate" class="rotate"><div>📱↻<p>폰을 가로로 돌려 주세요</p></div></div>
+    <div id="result" class="modal">
+      <div class="panel small">
+        <h2 id="resTitle"></h2>
+        <p id="resSub" class="help"></p>
+        <button id="resAgain" class="big hot">한 판 더</button>
+        <button id="resOther" class="big alt">다른 게임</button>
+        <button id="resHome" class="big ghost">처음으로</button>
+      </div>
+    </div>
+  </section>
+
+  <div id="toast" class="toast"></div>
+</div>
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="js/util.js"></script>
+<script src="js/games/volley.js"></script>
+<script src="js/games/snow.js"></script>
+<script src="js/games/bubble.js"></script>
+<script src="js/games/hockey.js"></script>
+<script src="js/games/bomb.js"></script>
+<script src="js/games/blocks.js"></script>
+<script src="js/input.js"></script>
+<script src="js/net.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

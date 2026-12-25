@@ -1,0 +1,13 @@
+// 협재오락실 오프라인 캐시 (혼자·한 폰 둘이서 모드는 인터넷 없이도 돼요)
+var C = 'hyeopjae-v1.0.0';
+var FILES = ['./', 'index.html', 'css/style.css', 'js/util.js', 'js/input.js', 'js/net.js', 'js/app.js',
+  'js/games/volley.js', 'js/games/snow.js', 'js/games/bubble.js', 'js/games/hockey.js', 'js/games/bomb.js', 'js/games/blocks.js',
+  'icon.svg', 'icon-192.png', 'manifest.webmanifest'];
+self.addEventListener('install', function (e) { self.skipWaiting(); e.waitUntil(caches.open(C).then(function (c) { return c.addAll(FILES); })); });
+self.addEventListener('activate', function (e) { e.waitUntil(caches.keys().then(function (ks) { return Promise.all(ks.filter(function (k) { return k !== C; }).map(function (k) { return caches.delete(k); })); }).then(function () { return self.clients.claim(); })); });
+self.addEventListener('fetch', function (e) {
+  var u = new URL(e.request.url);
+  if (u.origin !== location.origin) return;
+  // 새 버전을 먼저 받고, 안 되면 저장본
+  e.respondWith(fetch(e.request).then(function (r) { var cp = r.clone(); caches.open(C).then(function (c) { c.put(e.request, cp); }); return r; }).catch(function () { return caches.match(e.request); }));
+});

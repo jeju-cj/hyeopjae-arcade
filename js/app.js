@@ -1,0 +1,315 @@
+'use strict';
+// 협재오락실 화면 흐름 + 게임 돌리기
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var cv = $('cv'), ctx = cv.getContext('2d');
+  var G = null, s = null, mode = null, level = 1, me = 0, view = { me: 0, mirror: false, swap: false };
+  var running = false, acc = 0, last = 0, aiMem = {}, aiQ = [], frameNo = 0, scale = 1, offX = 0, offY = 0, dpr = 1;
+  // 온라인
+  var remoteInp = emptyInput(), lastSeq = 0, seq = 0, hist = [], hostInp = emptyInput(), waitingReady = false, gotSnap = false;
+  var myAgain = false, peerAgain = false, pingT = 0, lat = 0, inRoom = false;
+  var LV = [{ lvl: 0.7, delay: 14 }, { lvl: 1, delay: 6 }, { lvl: 1.3, delay: 1 }];
+
+  function show(id) { ['home', 'room', 'play'].forEach(function (k) { $(k).classList.toggle('on', k === id); }); }
+  function modal(id, on) { $(id).classList.toggle('on', on); }
+  function toast(t, ms) { var el = $('toast'); el.textContent = t; el.classList.add('on'); clearTimeout(toast._t); toast._t = setTimeout(function () { el.classList.remove('on'); }, ms || 2600); }
+  document.querySelectorAll('[data-close]').forEach(function (b) { b.onclick = function () { b.closest('.modal').classList.remove('on'); }; });
+
+  // ---------- 첫 화면 ----------
+  function thumb(canvas, g, frames) {
+    var c2 = canvas.getContext('2d'), st = g.create(7), mem = [{ lvl: 1 }, { lvl: 1 }];
+    for (var i = 0; i < (frames || 150); i++) { g.step(st, [g.ai(st, 0, mem[0]), g.ai(st, 1, mem[1])]); st.ev = []; }
+    c2.setTransform(canvas.width / W, 0, 0, canvas.height / H, 0, 0);
+    try { g.render(c2, st, { me: -1, mirror: false, swap: false }); } catch (e) { console.error(e); }
+  }
+  function buildHome() {
+    var box = $('cards'); box.innerHTML = '';
+    GAMES.forEach(function (g) {
+      var b = document.createElement('button'); b.className = 'card';
+      var c = document.createElement('canvas'); c.width = 384; c.height = 216;
+      b.appendChild(c);
+      b.insertAdjacentHTML('beforeend', '<div class="nm">' + g.name + '</div><div class="sb">' + g.sub + '</div>');
+      b.onclick = function () { SFX.init(); openSheet(g); };
+      box.appendChild(b);
+      setTimeout(function () { thumb(c, g, 200); }, 30);
+    });
+  }
+  function openSheet(g) {
+    G = g;
+    $('sheetName').textContent = g.name;
+    $('sheetHelp').textContent = g.help;
+    thumb($('sheetThumb'), g, 240);
+    modal('sheet', true);
+  }
+  $('lvlSeg').onclick = function (e) {
+    var b = e.target.closest('button'); if (!b) return;
+    level = +b.dataset.l;
+    this.querySelectorAll('button').forEach(function (x) { x.classList.toggle('sel', x === b); });
+  };
+  $('mSolo').onclick = function () { modal('sheet', false); mode = 'solo'; startMatch((Math.random() * 1e9) | 0); };
+  $('mLocal').onclick = function () { modal('sheet', false); mode = 'local'; startMatch((Math.random() * 1e9) | 0); };
+  $('mHost').onclick = function () { modal('sheet', false); openRoomHost(); };
+  $('btnJoin').onclick = function () { SFX.init(); $('joinStatus').textContent = ''; modal('joinModal', true); setTimeout(function () { $('joinCode').focus(); }, 100); };
+  $('btnJoinGo').onclick = function () { var c = $('joinCode').value.replace(/\D/g, ''); if (c.length !== 4) { $('joinStatus').textContent = '4자리 숫자를 넣어 주세요'; return; } joinRoom(c); };
+  $('joinCode').addEventListener('keydown', function (e) { if (e.key === 'Enter') $('btnJoinGo').click(); });
+  var snd = localStorage.getItem('hj-sound'); SFX.on = snd !== 'off';
+  function sndLabel() { $('btnSound').textContent = SFX.on ? '소리 켜짐' : '소리 꺼짐'; }
+  sndLabel();
+  $('btnSound').onclick = function () { SFX.on = !SFX.on; localStorage.setItem('hj-sound', SFX.on ? 'on' : 'off'); SFX.init(); sndLabel(); };
+
+  // ---------- 방 (친구와 대결) ----------
+  function roomGames(locked) {
+    var box = $('roomGames'); box.innerHTML = ''; box.classList.toggle('locked', !!locked);
+    GAMES.forEach(function (g) {
+      var b = document.createElement('button'); b.textContent = g.name; b.dataset.id = g.id;
+      if (G && g.id === G.id) b.classList.add('sel');
+      b.onclick = function () { G = g; markPick(); Net.send({ t: 'pick', g: g.id }); };
+      box.appendChild(b);
+    });
+  }
+  function markPick() { $('roomGames').querySelectorAll('button').forEach(function (b) { b.classList.toggle('sel', G && b.dataset.id === G.id); }); }
+  function openRoomHost() {
+    if (!Net.available()) { toast('친구 대결 연결 도구를 불러오지 못했어요. 인터넷 연결을 확인해 주세요.'); return; }
+    mode = 'host'; me = 0; inRoom = true;
+    show('room');
+    $('roomLbl').textContent = '방 코드'; $('roomCode').textContent = '····';
+    $('roomStatus').textContent = '방을 만드는 중…';
+    $('btnStart').style.display = ''; $('btnStart').disabled = true; $('btnShare').style.display = '';
+    $('roomHint').style.display = '';
+    roomGames(false);
+    Net.host();
+  }
+  function joinRoom(code) {
+    if (!Net.available()) { $('joinStatus').textContent = '연결 도구를 불러오지 못했어요. 인터넷을 확인해 주세요.'; return; }
+    mode = 'guest'; me = 1; inRoom = true;
+    $('joinStatus').textContent = '연결하는 중…';
+    Net.join(code);
+  }
+  function guestRoomView() {
+    show('room');
+    $('roomLbl').textContent = '들어간 방'; $('roomCode').textContent = Net.code;
+    $('roomStatus').textContent = '연결됐어요! 방장이 게임을 고르고 시작해요';
+    $('btnStart').style.display = 'none'; $('btnShare').style.display = 'none'; $('roomHint').style.display = 'none';
+    roomGames(true);
+  }
+  function hostRoomView() {
+    show('room');
+    $('roomStatus').textContent = Net.connected ? '친구가 들어왔어요! 게임을 고르고 시작하세요' : '친구를 기다리는 중…';
+    $('btnStart').disabled = !Net.connected;
+    roomGames(false);
+  }
+  $('btnShare').onclick = function () {
+    var url = location.origin + location.pathname + '?room=' + Net.code;
+    var t = '협재오락실에서 한 판 해요! 방 코드 ' + Net.code;
+    if (navigator.share) navigator.share({ title: '협재오락실', text: t, url: url }).catch(function () { });
+    else if (navigator.clipboard) navigator.clipboard.writeText(t + ' ' + url).then(function () { toast('링크를 복사했어요'); });
+  };
+  $('btnStart').onclick = function () {
+    if (!Net.connected || !G) return;
+    var seed = (Math.random() * 1e9) | 0;
+    waitingReady = true; $('roomStatus').textContent = '시작하는 중…';
+    Net.send({ t: 'start', g: G.id, seed: seed });
+    prepareMatch(seed);
+  };
+  $('roomBack').onclick = function () { leaveOnline(); };
+  function leaveOnline(msg) {
+    Net.send({ t: 'bye' });
+    setTimeout(function () { Net.close(); }, 100);
+    inRoom = false; stopMatch(); show('home'); modal('result', false);
+    if (msg) toast(msg);
+  }
+
+  Net.on('open', function (code) { $('roomCode').textContent = code; $('roomStatus').textContent = '친구를 기다리는 중…'; });
+  Net.on('connect', function () {
+    if (mode === 'host') { hostRoomView(); Net.send({ t: 'hi', g: G ? G.id : null }); SFX.play('score'); }
+    else { modal('joinModal', false); guestRoomView(); SFX.play('score'); }
+  });
+  Net.on('error', function (t) {
+    if (mode === 'guest' && !Net.connected) { $('joinStatus').textContent = t; return; }
+    if (inRoom) { $('roomStatus').textContent = t; }
+    toast(t, 4000);
+  });
+  Net.on('close', function () {
+    if (!inRoom) return;
+    leaveOnline('친구와 연결이 끊겼어요');
+  });
+  Net.on('data', function (d) {
+    if (!d || !d.t) return;
+    switch (d.t) {
+      case 'hi': case 'pick':
+        if (mode === 'guest') { G = GAMES.filter(function (g) { return g.id === d.g; })[0] || G; markPick(); if (d.t === 'pick' && G) toast(G.name + ' 골랐어요', 1200); }
+        break;
+      case 'start':
+        if (mode !== 'guest') break;
+        G = GAMES.filter(function (g) { return g.id === d.g; })[0];
+        prepareMatch(d.seed);
+        Net.send({ t: 'ready' });
+        break;
+      case 'ready':
+        if (mode === 'host' && waitingReady) { waitingReady = false; running = true; last = performance.now(); acc = 0; }
+        break;
+      case 'i':
+        if (mode === 'host') { remoteInp = d.i; lastSeq = d.q; }
+        break;
+      case 's':
+        if (mode === 'guest') onSnap(d);
+        break;
+      case 'again':
+        peerAgain = true;
+        if (myAgain && mode === 'host') $('resAgain').onclick(); else toast('상대가 한 판 더 원해요');
+        break;
+      case 'lobby':
+        if (mode === 'guest') { stopMatch(); modal('result', false); guestRoomView(); }
+        break;
+      case 'pg': Net.send({ t: 'po', ts: d.ts }); if (d.lat) { lat = d.lat; } break;
+      case 'po': lat = Math.round(performance.now() - d.ts); break;
+      case 'bye': leaveOnline('친구가 방을 나갔어요'); break;
+    }
+  });
+
+  // ---------- 게임 시작/끝 ----------
+  function prepareMatch(seed) {
+    s = G.create(seed); frameNo = 0; seq = 0; hist = []; lastSeq = 0; remoteInp = emptyInput(); hostInp = emptyInput();
+    myAgain = false; peerAgain = false; gotSnap = false;
+    aiMem = { lvl: LV[level].lvl }; aiQ = [];
+    var online = mode === 'host' || mode === 'guest';
+    view = { me: mode === 'local' ? -1 : (online ? me : 0), mirror: online && me === 1 && !!G.mirror, swap: online && me === 1 && !!(G.mirror || G.swap) };
+    show('play'); $('play').classList.add('needland'); modal('result', false);
+    tryLandscape();
+    resize();
+    var locals = mode === 'local' ? [{ p: 0, side: 'left' }, { p: 1, side: 'right' }] : [{ p: online ? me : 0, side: 'all' }];
+    Input.setup(cv, G, locals, function (x, y) { return { x: (x - offX) / scale, y: (y - offY) / scale }; });
+    $('netInfo').textContent = '';
+    running = !online; // 온라인은 준비 신호(방장) / 첫 상태(참가자)를 받고 시작
+    last = performance.now(); acc = 0;
+    SFX.play('go');
+  }
+  function startMatch(seed) { prepareMatch(seed); }
+  function stopMatch() { running = false; Input.clear(); }
+  function tryLandscape() {
+    try {
+      var el = document.documentElement;
+      if (!document.fullscreenElement && el.requestFullscreen && /Android|Mobi/i.test(navigator.userAgent)) {
+        el.requestFullscreen({ navigationUI: 'hide' }).then(function () { if (screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(function () { }); }).catch(function () { });
+      }
+    } catch (e) { }
+  }
+  function conv(inp) {
+    var o = { dx: inp.dx, dy: inp.dy, a: inp.a, b: inp.b, an: inp.an, bn: inp.bn, tp: inp.tp, tx: inp.tx, ty: inp.ty };
+    if (view.mirror) { o.dx = -o.dx; o.tx = W - o.tx; }
+    return o;
+  }
+  function aiInput() {
+    aiQ.push(G.ai(s, 1, aiMem));
+    var d = LV[level].delay;
+    return aiQ.length > d ? aiQ.shift() : aiQ[0];
+  }
+  function playEv(st) { if (st.ev && st.ev.length) { st.ev.forEach(function (e) { SFX.play(e); }); st.ev = []; } }
+  function tick() {
+    if (mode === 'solo') { G.step(s, [conv(Input.get(0)), aiInput()]); playEv(s); }
+    else if (mode === 'local') { G.step(s, [Input.get(0), Input.get(1)]); playEv(s); }
+    else if (mode === 'host') {
+      var mine = conv(Input.get(0));
+      G.step(s, [mine, remoteInp]); playEv(s);
+      frameNo++;
+      if (frameNo % 2 === 0) Net.send({ t: 's', f: frameNo, a: lastSeq, h: mine, s: s });
+      pingT += DT; if (pingT > 2) { pingT = 0; Net.send({ t: 'pg', ts: performance.now(), lat: lat }); }
+    } else if (mode === 'guest') {
+      var my = conv(Input.get(me));
+      seq++; hist.push({ q: seq, i: my });
+      if (hist.length > 240) hist.shift();
+      Net.send({ t: 'i', q: seq, i: my });
+      G.step(s, [hostInp, my]); playEv(s);
+    }
+    if (mode !== 'guest') {
+      var r = G.result(s);
+      if (r) { if (mode === 'host') Net.send({ t: 's', f: frameNo, a: lastSeq, h: conv(Input.get(0)), s: s }); endMatch(r); }
+    }
+  }
+  function onSnap(d) {
+    var base = d.s;
+    hostInp = d.h;
+    var r = G.result(base);
+    while (hist.length && hist[0].q <= d.a) hist.shift();
+    for (var i = 0; i < hist.length; i++) { G.step(base, [hostInp, hist[i].i]); base.ev = []; }
+    s = base;
+    if (!gotSnap) { gotSnap = true; running = true; last = performance.now(); acc = 0; }
+    if (r) endMatch(r);
+  }
+  function endMatch(r) {
+    if (!running) return;
+    running = false;
+    var online = mode === 'host' || mode === 'guest';
+    var t, sub = '';
+    if (r.winner < 0) { t = '무승부!'; }
+    else if (mode === 'local') { t = CHAR[r.winner].name + ' 승리!'; }
+    else { var win = r.winner === (online ? me : 0); t = win ? '이겼어요! 🎉' : '아쉽게 졌어요'; sub = win ? '' : '한 판 더 해 볼까요?'; }
+    $('resTitle').textContent = t; $('resSub').textContent = sub;
+    $('resOther').style.display = mode === 'guest' ? 'none' : '';
+    $('resAgain').textContent = '한 판 더';
+    modal('result', true);
+  }
+  $('resAgain').onclick = function () {
+    if (mode === 'solo' || mode === 'local') { startMatch((Math.random() * 1e9) | 0); return; }
+    myAgain = true; Net.send({ t: 'again' });
+    if (mode === 'host' && peerAgain) {
+      var seed = (Math.random() * 1e9) | 0; waitingReady = true;
+      Net.send({ t: 'start', g: G.id, seed: seed }); prepareMatch(seed);
+    } else { $('resAgain').textContent = '상대를 기다려요…'; }
+  };
+  $('resOther').onclick = function () {
+    modal('result', false);
+    if (mode === 'host') { stopMatch(); Net.send({ t: 'lobby' }); hostRoomView(); }
+    else { stopMatch(); show('home'); }
+  };
+  $('resHome').onclick = function () {
+    modal('result', false);
+    if (mode === 'host' || mode === 'guest') leaveOnline(); else { stopMatch(); show('home'); }
+  };
+  $('btnQuit').onclick = function () {
+    if (mode === 'host' || mode === 'guest') { if (confirm('방에서 나갈까요?')) leaveOnline(); }
+    else { stopMatch(); show('home'); }
+  };
+
+  // ---------- 그리기 ----------
+  function resize() {
+    dpr = Math.min(2.5, window.devicePixelRatio || 1);
+    var w = cv.clientWidth || innerWidth, h = cv.clientHeight || innerHeight;
+    cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
+    scale = Math.min(w / W, h / H); offX = (w - W * scale) / 2; offY = (h - H * scale) / 2;
+    Input.relayout();
+  }
+  window.addEventListener('resize', function () { if ($('play').classList.contains('on')) resize(); });
+  function draw() {
+    if (!s || !G) return;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.fillStyle = '#0b1020'; ctx.fillRect(0, 0, cv.width, cv.height);
+    ctx.setTransform(dpr * scale, 0, 0, dpr * scale, dpr * offX, dpr * offY);
+    ctx.save(); ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.clip();
+    G.render(ctx, s, view);
+    ctx.restore();
+    if ((mode === 'host' && waitingReady) || (mode === 'guest' && !gotSnap)) banner(ctx, '친구를 기다리는 중…');
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    Input.draw(ctx);
+    if (mode === 'host' || mode === 'guest') $('netInfo').textContent = lat ? '지연 ' + lat + 'ms' : '';
+  }
+  function loop(ts) {
+    requestAnimationFrame(loop);
+    if (!$('play').classList.contains('on')) return;
+    if (running) {
+      acc += Math.min(0.1, (ts - last) / 1000); last = ts;
+      var n = 0;
+      while (acc >= DT && n < 6) { tick(); acc -= DT; n++; if (!running) break; }
+    } else last = ts;
+    draw();
+  }
+  requestAnimationFrame(loop);
+  Input.bind(cv);
+  document.addEventListener('visibilitychange', function () { last = performance.now(); acc = 0; });
+
+  buildHome();
+  // ?room=1234 링크로 들어오면 바로 코드 넣기
+  var m = /[?&]room=(\d{4})/.exec(location.search);
+  if (m) { $('joinCode').value = m[1]; modal('joinModal', true); $('joinStatus').textContent = '들어가기를 누르세요'; }
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(function () { });
+})();

@@ -1,0 +1,160 @@
+'use strict';
+// 터치 조작판 + 키보드
+var Input = (function () {
+  var cv, game, players = [], ptrs = {}, layout = [], cw = 0, ch = 0, toWorld = null, keys = {};
+  // players: [{p:0, inp:{...}, side:'all'|'left'|'right'}]
+  function setup(canvas, g, localPlayers, worldFn) {
+    cv = canvas; game = g; toWorld = worldFn; ptrs = {};
+    players = localPlayers.map(function (lp) { return { p: lp.p, side: lp.side, inp: emptyInput(), stick: null }; });
+    relayout();
+  }
+  function relayout() {
+    if (!cv) return;
+    cw = cv.clientWidth; ch = cv.clientHeight; layout = [];
+    var u = Math.min(cw, ch * 1.9) / 100; // 기준 단위
+    var br = clamp(u * 5.2, 30, 52), bs = clamp(u * 4.2, 26, 44);
+    players.forEach(function (pl) {
+      var x0 = 0, x1 = cw;
+      if (pl.side === 'left') x1 = cw / 2; if (pl.side === 'right') x0 = cw / 2;
+      var mid = (x0 + x1) / 2, w = x1 - x0, solo = pl.side === 'all', R = pl.side === 'right';
+      if (game.controls === 'stick') {
+        var sz = solo ? { x0: 0, x1: cw * 0.5 } : (R ? { x0: x0 + w * 0.42, x1: x1 } : { x0: x0, x1: x0 + w * 0.58 });
+        layout.push({ pl: pl, type: 'stick', x0: sz.x0, x1: sz.x1, hx: solo ? cw * 0.14 : (R ? x1 - w * 0.22 : x0 + w * 0.22), hy: ch - clamp(ch * 0.24, 70, 130) });
+        var ax = solo ? cw - br * 1.6 : (R ? x0 + br * 1.5 : x1 - br * 1.5), ay = ch - br * 1.6;
+        layout.push({ pl: pl, type: 'btn', key: 'a', x: ax, y: ay, r: br, label: game.labels.a });
+        if (game.labels.b) layout.push({ pl: pl, type: 'btn', key: 'b', x: solo ? ax - br * 2.4 : ax, y: solo ? ay + br * 0.35 : ay - br * 2.3, r: bs, label: game.labels.b });
+      } else if (game.controls === 'blocks') {
+        var r = solo ? br * 0.95 : bs, g2 = r * 2.25;
+        var lx = solo ? r * 1.4 : (R ? x1 - r * 1.3 - g2 : x0 + r * 1.3), ly = ch - r * 1.4;
+        if (solo) {
+          layout.push({ pl: pl, type: 'hold', key: 'L', x: lx, y: ly, r: r, label: '◀' });
+          layout.push({ pl: pl, type: 'hold', key: 'R', x: lx + g2, y: ly, r: r, label: '▶' });
+          layout.push({ pl: pl, type: 'hold', key: 'D', x: lx + g2 / 2, y: ly - g2 * 0.95, r: r * 0.85, label: '▼' });
+          layout.push({ pl: pl, type: 'btn', key: 'a', x: cw - r * 1.4, y: ly - g2 * 0.6, r: r, label: '회전' });
+          layout.push({ pl: pl, type: 'btn', key: 'b', x: cw - r * 1.4 - g2, y: ly + r * 0.1, r: r * 0.9, label: '뚝' });
+        } else {
+          layout.push({ pl: pl, type: 'hold', key: 'L', x: lx, y: ly, r: r, label: '◀' });
+          layout.push({ pl: pl, type: 'hold', key: 'R', x: lx + g2, y: ly, r: r, label: '▶' });
+          layout.push({ pl: pl, type: 'hold', key: 'D', x: lx + g2 / 2, y: ly - g2 * 0.95, r: r * 0.85, label: '▼' });
+          layout.push({ pl: pl, type: 'btn', key: 'a', x: lx, y: ly - g2 * 2.1, r: r, label: '회전' });
+          layout.push({ pl: pl, type: 'btn', key: 'b', x: lx + g2, y: ly - g2 * 2.1, r: r, label: '뚝' });
+        }
+      } else if (game.controls === 'drag') {
+        layout.push({ pl: pl, type: 'drag', x0: x0, x1: x1 });
+      }
+      void mid;
+    });
+  }
+  function hitTest(x, y) {
+    var best = null, bd = 1e9;
+    layout.forEach(function (c) {
+      if (c.type === 'btn' || c.type === 'hold') { var d = dist(x, y, c.x, c.y); if (d < c.r * 1.35 && d < bd) { bd = d; best = c; } }
+    });
+    if (best) return best;
+    for (var i = 0; i < layout.length; i++) { var c = layout[i]; if ((c.type === 'stick' || c.type === 'drag') && x >= c.x0 && x <= c.x1) return c; }
+    return null;
+  }
+  function down(e) {
+    e.preventDefault(); SFX.init();
+    var x = e.offsetX, y = e.offsetY, c = hitTest(x, y);
+    if (!c) return;
+    try { cv.setPointerCapture(e.pointerId); } catch (er) { }
+    var pt = { c: c, ox: x, oy: y, x: x, y: y };
+    ptrs[e.pointerId] = pt;
+    var inp = c.pl.inp;
+    if (c.type === 'btn') { inp[c.key] = true; inp[c.key + 'n']++; if (navigator.vibrate) navigator.vibrate(8); }
+    else if (c.type === 'hold') { applyHold(c.pl); }
+    else if (c.type === 'stick') { c.pl.stick = pt; }
+    else if (c.type === 'drag') { setDrag(c.pl, x, y); }
+  }
+  function move(e) {
+    var pt = ptrs[e.pointerId]; if (!pt) return;
+    e.preventDefault();
+    pt.x = e.offsetX; pt.y = e.offsetY;
+    var c = pt.c, inp = c.pl.inp;
+    if (c.type === 'stick') {
+      var dx = pt.x - pt.ox, dy = pt.y - pt.oy, rad = clamp(Math.min(cw, ch) * 0.09, 34, 70), d = Math.sqrt(dx * dx + dy * dy);
+      if (d > rad) { pt.ox = pt.x - dx / d * rad; pt.oy = pt.y - dy / d * rad; dx = pt.x - pt.ox; dy = pt.y - pt.oy; d = rad; }
+      inp.dx = d < rad * 0.18 ? 0 : dx / rad; inp.dy = d < rad * 0.18 ? 0 : dy / rad;
+    } else if (c.type === 'drag') setDrag(c.pl, pt.x, pt.y);
+    else if (c.type === 'hold') applyHold(c.pl);
+  }
+  function up(e) {
+    var pt = ptrs[e.pointerId]; if (!pt) return;
+    delete ptrs[e.pointerId];
+    var c = pt.c, inp = c.pl.inp;
+    if (c.type === 'btn') inp[c.key] = false;
+    else if (c.type === 'stick') { inp.dx = 0; inp.dy = 0; c.pl.stick = null; }
+    else if (c.type === 'drag') { inp.tp = false; }
+    else if (c.type === 'hold') applyHold(c.pl);
+  }
+  function applyHold(pl) {
+    var L = false, R = false, D = false;
+    Object.keys(ptrs).forEach(function (k) { var pt = ptrs[k]; if (pt.c.pl === pl && pt.c.type === 'hold') { if (pt.c.key === 'L') L = true; if (pt.c.key === 'R') R = true; if (pt.c.key === 'D') D = true; } });
+    pl.inp.dx = (R ? 1 : 0) - (L ? 1 : 0); pl.inp.dy = D ? 1 : 0;
+  }
+  function setDrag(pl, x, y) {
+    var w = toWorld(x, y);
+    // 손가락 바로 아래보다 조금 위에 채가 오게
+    pl.inp.tp = true; pl.inp.tx = w.x; pl.inp.ty = w.y - 30;
+  }
+  // 키보드
+  var KM = [
+    { up: 'KeyW', down: 'KeyS', left: 'KeyA', right: 'KeyD', a: 'KeyF', b: 'KeyG', a2: 'Space' },
+    { up: 'ArrowUp', down: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight', a: 'KeyK', b: 'KeyL', a2: 'Enter' }
+  ];
+  function key(e, isDown) {
+    if (!players.length) return;
+    if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].indexOf(e.code) >= 0) e.preventDefault();
+    var was = keys[e.code]; keys[e.code] = isDown;
+    KM.forEach(function (m, mi) {
+      var pl = players.length === 1 ? players[0] : players[mi];
+      if (!pl) return;
+      if (e.code === m.a || e.code === m.a2) { if (isDown && !was) pl.inp.an++; pl.inp.a = isDown; }
+      if (e.code === m.b) { if (isDown && !was) pl.inp.bn++; pl.inp.b = isDown; }
+      if ([m.up, m.down, m.left, m.right].indexOf(e.code) >= 0) {
+        pl.inp.dx = (keys[m.right] ? 1 : 0) - (keys[m.left] ? 1 : 0);
+        pl.inp.dy = (keys[m.down] ? 1 : 0) - (keys[m.up] ? 1 : 0);
+        if (game && game.controls === 'blocks' && e.code === m.up && isDown && !was) { pl.inp.an++; pl.inp.dy = 0; }
+        if (game && game.controls === 'drag') {
+          pl.inp.tp = false;
+        }
+      }
+    });
+  }
+  window.addEventListener('keydown', function (e) { key(e, true); });
+  window.addEventListener('keyup', function (e) { key(e, false); });
+  function bind(canvas) {
+    canvas.addEventListener('pointerdown', down);
+    canvas.addEventListener('pointermove', move);
+    canvas.addEventListener('pointerup', up);
+    canvas.addEventListener('pointercancel', up);
+    canvas.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+  }
+  function get(p) { for (var i = 0; i < players.length; i++) if (players[i].p === p) return players[i].inp; return null; }
+  function clear() { players = []; ptrs = {}; layout = []; }
+  // 조작판 그리기 (화면 좌표, dpr 적용된 ctx)
+  function draw(ctx) {
+    layout.forEach(function (c) {
+      var inp = c.pl.inp;
+      if (c.type === 'stick') {
+        var st = c.pl.stick, bx = st ? st.ox : c.hx, by = st ? st.oy : c.hy, rad = clamp(Math.min(cw, ch) * 0.09, 34, 70);
+        ctx.fillStyle = 'rgba(16,20,44,' + (st ? 0.32 : 0.18) + ')'; ctx.beginPath(); ctx.arc(bx, by, rad, 0, 7); ctx.fill();
+        ctx.strokeStyle = 'rgba(255,255,255,' + (st ? 0.6 : 0.35) + ')'; ctx.lineWidth = 2; ctx.stroke();
+        var kx = bx + inp.dx * rad, ky = by + inp.dy * rad;
+        ctx.fillStyle = 'rgba(255,255,255,' + (st ? 0.7 : 0.4) + ')'; ctx.beginPath(); ctx.arc(kx, ky, rad * 0.45, 0, 7); ctx.fill();
+        ctx.strokeStyle = 'rgba(16,20,44,0.35)'; ctx.stroke();
+        if (players.length > 1) txt(ctx, CHAR[c.pl.p].name, bx, by - rad - 12, 12, CHAR[c.pl.p].light);
+      } else if (c.type === 'btn' || c.type === 'hold') {
+        var on = c.type === 'btn' ? inp[c.key] : (c.key === 'L' ? inp.dx < 0 : c.key === 'R' ? inp.dx > 0 : inp.dy > 0);
+        ctx.fillStyle = on ? 'rgba(255,190,60,0.7)' : 'rgba(16,20,44,0.38)';
+        ctx.beginPath(); ctx.arc(c.x, c.y, c.r, 0, 7); ctx.fill();
+        ctx.strokeStyle = players.length > 1 ? CHAR[c.pl.p].color : 'rgba(255,255,255,0.6)'; ctx.lineWidth = 2.5; ctx.stroke();
+        txt(ctx, c.label, c.x, c.y + 1, clamp(c.r * (c.label.length > 1 ? 0.42 : 0.62), 11, 24), 'rgba(255,255,255,0.92)');
+      } else if (c.type === 'drag' && players.length > 1 && !c.pl.inp.tp) {
+        txt(ctx, CHAR[c.pl.p].name + ' 쪽', (c.x0 + c.x1) / 2, ch - 24, 13, 'rgba(255,255,255,0.45)');
+      }
+    });
+  }
+  return { setup: setup, bind: bind, get: get, draw: draw, relayout: relayout, clear: clear };
+})();
