@@ -62,7 +62,7 @@
       }
       var tg = s.pl[1 - b.owner];
       if (!dead && dist(b.x, b.y, tg.x, tg.y) < PR + BALLR && tg.inv <= 0) {
-        tg.hp--; tg.stun = 0.35; tg.vx = b.vx * 0.25; tg.vy = b.vy * 0.25; tg.inv = 0.4; tg.charging = false; tg.charge = 0;
+        tg.hp--; s.shake = 0.22; tg.stun = 0.35; tg.vx = b.vx * 0.25; tg.vy = b.vy * 0.25; tg.inv = 0.4; tg.charging = false; tg.charge = 0;
         dead = true; splat(s, b.x, b.y); ev(s, 'score');
         if (tg.hp <= 0) { s.over = b.owner; s.msg = CHAR[b.owner].name + ' 승리!'; ev(s, 'win'); }
       }
@@ -70,13 +70,13 @@
     }
     tickFx(s);
   }
-  function tickFx(s) { for (var i = s.fx.length - 1; i >= 0; i--) { s.fx[i].t -= DT; if (s.fx[i].t <= 0) s.fx.splice(i, 1); } }
+  function tickFx(s) { s.shake = Math.max(0, (s.shake || 0) - DT); for (var i = s.fx.length - 1; i >= 0; i--) { s.fx[i].t -= DT; if (s.fx[i].t <= 0) s.fx.splice(i, 1); } }
   function splat(s, x, y) { s.fx.push({ x: x, y: y, t: 0.4 }); ev(s, 'splat'); }
   function throwBall(s, p) {
     var o = s.pl[p], tg = s.pl[1 - p];
     var sp = 420 + o.charge * 520;
     // 상대의 현재 위치를 향해 (모을수록 빠름)
-    var d0 = dist(tg.x, tg.y, o.x, o.y), lead = d0 / sp * 0.45;
+    var d0 = dist(tg.x, tg.y, o.x, o.y), lead = d0 / sp * 0.2; // 살짝만 앞을 읽음: 움직이면 피할 수 있게
     var dx = tg.x + tg.vx * lead - o.x, dy = clamp(tg.y + tg.vy * lead, TOP + PR, BOT - PR) - o.y, d = Math.sqrt(dx * dx + dy * dy) || 1;
     s.balls.push({ x: o.x + dx / d * (PR + 6), y: o.y + dy / d * (PR + 6), vx: dx / d * sp, vy: dy / d * sp, owner: p, life: 2.5, big: o.charge > 0.8 });
     o.ammo--; o.reload = 0; o.face = sign(dx) || o.face;
@@ -155,6 +155,7 @@
   }
   function render(ctx, s, view) {
     ctx.save();
+    if (s.shake > 0) ctx.translate(Math.sin(s.t * 90) * 7 * s.shake / 0.22, Math.cos(s.t * 73) * 4 * s.shake / 0.22);
     if (view.mirror) { ctx.translate(W, 0); ctx.scale(-1, 1); }
     drawWorld(ctx, s, view);
     ctx.restore();
@@ -176,12 +177,20 @@
       var tx = (o.x - b.x) / (b.vx || 1);
       if (tx > 0 && tx < 0.35) { var yAt = b.y + b.vy * tx; if (Math.abs(yAt - o.y) < PR + 14) danger = b; }
     });
-    if (danger && o.dodgeCd <= 0 && rnd({ seed: (s.t * 51) | 0 }) < 0.05) { inp.dy = danger.vy > 0 ? -1 : 1; if (Math.abs(danger.y - o.y) < 6) inp.dy = o.y > (TOP + BOT) / 2 ? -1 : 1; inp.dx = 0; mem.bn++; }
-    else if (danger && rnd({ seed: (s.t * 29) | 0 }) < 0.5) { inp.dy = o.y > danger.y ? 1 : -1; }
+    var L = (mem.lvl || 1) < 0.85 ? 0 : (mem.lvl || 1) < 1.15 ? 1 : 2;
+    if (danger && o.dodgeCd <= 0 && rnd({ seed: (s.t * 51) | 0 }) < [0.015, 0.04, 0.09][L]) { inp.dy = danger.vy > 0 ? -1 : 1; if (Math.abs(danger.y - o.y) < 6) inp.dy = o.y > (TOP + BOT) / 2 ? -1 : 1; inp.dx = 0; mem.bn++; }
+    else if (danger && rnd({ seed: (s.t * 29) | 0 }) < [0.25, 0.5, 0.75][L]) { inp.dy = o.y > danger.y ? 1 : -1; }
     // 던지기
     if (mem.hold === undefined) mem.hold = 0;
     if (o.charging) { mem.hold -= DT; inp.a = mem.hold > 0; }
-    else if (o.ammo > 0 && mem.t > (mem.cool || 0)) { mem.hold = 0.25 + rnd({ seed: (s.t * 71) | 0 }) * 0.6; inp.a = true; mem.cool = mem.t + 0.6 + rnd({ seed: (s.t * 19) | 0 }) * 0.8; }
+    else if (o.ammo > 0 && mem.t > (mem.cool || 0)) {
+      // 어려움일수록 상대가 느릴 때(모으는 중) 노리고, 힘을 더 모음
+      var slow = Math.abs(tg.vx) + Math.abs(tg.vy) < 150, picky = [0, 0.35, 0.7][L];
+      if (slow || rnd({ seed: (s.t * 43) | 0 }) > picky) {
+        mem.hold = [0.2, 0.35, 0.5][L] + rnd({ seed: (s.t * 71) | 0 }) * 0.45; inp.a = true;
+        mem.cool = mem.t + [1.1, 0.8, 0.55][L] + rnd({ seed: (s.t * 19) | 0 }) * 0.8;
+      }
+    }
     inp.bn = mem.bn;
     return inp;
   }
