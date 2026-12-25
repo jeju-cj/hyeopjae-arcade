@@ -70,7 +70,14 @@
         if (Math.abs(it.y - o.y) < 28 && Math.abs(it.x - o.x) < 0.2) {
           o.got[k] = 1;
           if (it.k === 'coin') { o.coins++; o.v = Math.min(o.v + 40, VBOOST); ev(s, 'item'); }
-          else if (!o.item) { var r = rnd(s); o.item = r < 0.42 ? 'boost' : r < 0.7 ? 'shield' : 'peel'; ev(s, 'score'); }
+          else if (!o.item) {
+            // 뒤처진 쪽은 부스터·귤껍질이 잘 나옴 (따라잡을 기회), 앞선 쪽은 방패가 잘 나옴
+            var gap = s.pl[1 - p].y - o.y, r = rnd(s);
+            if (gap > 300) o.item = r < 0.55 ? 'boost' : r < 0.7 ? 'shield' : 'peel';
+            else if (gap < -300) o.item = r < 0.3 ? 'boost' : r < 0.75 ? 'shield' : 'peel';
+            else o.item = r < 0.42 ? 'boost' : r < 0.7 ? 'shield' : 'peel';
+            ev(s, 'score');
+          }
         }
       });
       if (o.y >= LEN && !o.fin) {

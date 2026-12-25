@@ -1,7 +1,7 @@
 'use strict';
 // 3. 방울 가두기 — 협재 밤바다 방울섬
 (function () {
-  var T = 30, COLS = 32, ROWS = 18, MH = ROWS * T, TIME = 90;
+  var T = 30, COLS = 32, ROWS = 18, MH = ROWS * T, TIME = 90, FEVER = 15;
   var MAP = (function () {
     var m = [];
     for (var y = 0; y < ROWS; y++) { var row = []; for (var x = 0; x < COLS; x++) row.push(x === 0 || x === COLS - 1 ? '#' : '.'); m.push(row); }
@@ -69,7 +69,11 @@
     if (s.over > -2) { s.overT = (s.overT || 0) + DT; return; }
     if (s.waveMsg > 0) s.waveMsg -= DT;
     if (s.start > 0) { s.start -= DT; return; }
+    var wasF = s.time > FEVER;
     s.time -= DT;
+    if (wasF && s.time <= FEVER) { s.feverMsg = 1.6; ev(s, 'go'); }
+    if (s.feverMsg > 0) s.feverMsg -= DT;
+    if (s.burst) { s.burst.t -= DT; if (s.burst.t <= 0) s.burst = null; }
     if (s.time <= 0) {
       s.time = 0;
       s.over = s.sc[0] === s.sc[1] ? -1 : s.sc[0] > s.sc[1] ? 0 : 1;
@@ -135,17 +139,18 @@
           if (inp[q].b && pp.vy > 0 && pp.y < b.y - 8 && !b.en && b.pl < 0) { pp.vy = -470; ev(s, 'jump'); continue; }
           pop = true;
           if (b.en) {
-            var chain = 1;
-            s.sc[q] += 100; pointsFx(s, b.x, b.y, '+100', q);
+            var chain = 1, mu = s.time <= FEVER ? 2 : 1; // 마지막 15초는 점수 2배
+            s.sc[q] += 100 * mu; pointsFx(s, b.x, b.y, '+' + 100 * mu, q); s.burst = { x: b.x, y: b.y, t: 0.35, c: q };
             for (var m = s.bubbles.length - 1; m >= 0; m--) {
               var o2 = s.bubbles[m];
-              if (o2 !== b && o2.en && dist(o2.x, o2.y, b.x, b.y) < 70) { chain++; s.sc[q] += 100 * chain; pointsFx(s, o2.x, o2.y, '+' + 100 * chain, q); o2.life = -1; o2.en.done = true; }
+              if (o2 !== b && o2.en && dist(o2.x, o2.y, b.x, b.y) < 70) { chain++; s.sc[q] += 100 * chain * mu; pointsFx(s, o2.x, o2.y, '+' + 100 * chain * mu, q); o2.life = -1; o2.en.done = true; }
             }
             ev(s, 'score');
           } else if (b.pl >= 0) {
             var tr = s.pl[b.pl]; tr.trapped = 0; tr.stun = 1; tr.inv = 1.5;
-            s.sc[q] += 100; s.sc[b.pl] = Math.max(0, s.sc[b.pl] - 100);
-            pointsFx(s, b.x, b.y, '+100', q); ev(s, 'score');
+            var mu2 = s.time <= FEVER ? 2 : 1;
+            s.sc[q] += 100 * mu2; s.sc[b.pl] = Math.max(0, s.sc[b.pl] - 100);
+            pointsFx(s, b.x, b.y, '+' + 100 * mu2, q); ev(s, 'score');
           } else { s.sc[q] += 10; ev(s, 'pop'); }
         }
       }
@@ -241,7 +246,11 @@
       drawChar(ctx, q, k ? W / 2 + 150 : W / 2 - 150, 26, 12, { noShadow: true });
       txt(ctx, s.sc[q] + '', x0, 27, 22, CHAR[q].light);
     });
-    txt(ctx, Math.ceil(s.time) + '', W / 2, 27, 20, s.time < 10 ? '#ff6b6b' : '#fff');
+    if (s.burst) { var bu = s.burst; ctx.strokeStyle = 'rgba(255,230,120,' + bu.t * 2.5 + ')'; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(bu.x, bu.y, 20 + (0.35 - bu.t) * 180, 0, 7); ctx.stroke(); }
+    var fv = s.time <= FEVER && s.over < -1;
+    txt(ctx, Math.ceil(s.time) + '', W / 2, 27, 20, fv ? (Math.floor(s.t * 6) % 2 ? '#ffd24a' : '#ff6b6b') : '#fff');
+    if (fv) txt(ctx, '점수 2배!', W / 2, 60, 14, '#ffd24a');
+    if (s.feverMsg > 0 && s.over < -1) txtOutline(ctx, '마지막 15초! 점수 2배', W / 2, 120, 30, '#ffd24a');
     if (s.start > 0 && s.over < -1) banner(ctx, '방울 가두기', '방울로 게를 가두고 터뜨려 점수를 모아요');
     else if (s.waveMsg > 0 && s.wave > 1 && s.over < -1) txtOutline(ctx, s.wave + '번째 게 떼!', W / 2, 90, 26, '#ffd24a');
     if (s.over > -2) banner(ctx, s.msg, s.sc[0] + ' : ' + s.sc[1]);
@@ -287,7 +296,7 @@
     bands: ['#0d1838', '#163a5c'], // 남는 화면 칸 색
     local: { side: true }, // 한 폰 둘이서: 가로 폰 한 화면에 나란히
     shakeOn: { score: 5, lose: 7, trap: 3 }, // 이 일이 생기면 화면이 살짝 흔들림
-    help: '방울을 쏴서 게를 가두고, 몸으로 부딪혀 터뜨리면 점수! 상대도 방울에 가둘 수 있어요. 점프를 누른 채 방울 위로 떨어지면 밟고 튀어 올라요. 90초 동안 점수가 높은 쪽이 이겨요.',
+    help: '방울을 쏴서 게를 가두고, 몸으로 부딪혀 터뜨리면 점수! 상대도 방울에 가둘 수 있어요. 점프를 누른 채 방울 위로 떨어지면 밟고 튀어 올라요. 90초 동안 점수가 높은 쪽이 이겨요. 마지막 15초는 점수가 2배라 뒤집을 수 있어요.',
     create: create, step: step, render: render, ai: ai, result: result
   });
 })();

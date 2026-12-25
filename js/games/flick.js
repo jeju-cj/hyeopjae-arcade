@@ -7,7 +7,7 @@
   var READYF = [{ x: 36, y: 170, w: 66, h: 200 }, { x: W - 102, y: 170, w: 66, h: 200 }];
   function RD(s, p) { return (s.local ? READYF : READY0)[p]; }
   function create(seed, opts) {
-    var s = { seed: seed | 0, t: 0, ph: 'place', turn: 0, over: -2, msg: '', st: [], ready: [false, false], aim: [null, null], drag: [null, null], tpw: [false, false], local: !!(opts && opts.local), rollT: 0, turnN: 0, fx: [] };
+    var s = { seed: seed | 0, t: 0, ph: 'place', turn: 0, over: -2, msg: '', st: [], ready: [false, false], aim: [null, null], drag: [null, null], tpw: [false, false], local: !!(opts && opts.local), rollT: 0, turnN: 0, fx: [], wins: [0, 0], round: 1, roundEnd: 0, rmsg: '' };
     s.turn = rnd(s) < 0.5 ? 0 : 1;
     return s;
   }
@@ -79,6 +79,11 @@
     s.t += DT;
     s.st.forEach(function (o) { if (o.pop > 0) o.pop -= DT; });
     if (s.over > -2) { s.overT = (s.overT || 0) + DT; physics(s); return; }
+    if (s.roundEnd > 0) { // 판 사이 쉬는 시간 → 새 판 (진 쪽이 먼저)
+      s.roundEnd -= DT; physics(s);
+      if (s.roundEnd <= 0) { s.st = []; s.ready = [false, false]; s.aim = [null, null]; s.drag = [null, null]; s.ph = 'place'; s.round++; s.t = 0; s.turn = s.nextTurn; }
+      return;
+    }
     if (s.ph === 'place') {
       placeInput(s, 0, inp[0]); placeInput(s, 1, inp[1]);
       if (s.ready[0] && s.ready[1]) { s.ph = 'aim'; s.turnT = 0; ev(s, 'go'); }
@@ -98,8 +103,11 @@
         s.st.forEach(function (o) { o.vx = 0; o.vy = 0; });
         var a0 = mine(s, 0).length, a1 = mine(s, 1).length;
         if (!a0 || !a1) {
-          s.over = !a0 && !a1 ? -1 : a0 ? 0 : 1;
-          s.msg = s.over < 0 ? '무승부!' : CHAR[s.over].name + ' 승리!'; ev(s, 'win');
+          // 3판 2선승
+          var w = !a0 && !a1 ? -1 : a0 ? 0 : 1;
+          if (w >= 0) s.wins[w]++;
+          if (w >= 0 && s.wins[w] >= 2) { s.over = w; s.msg = CHAR[w].name + ' 승리!'; ev(s, 'win'); }
+          else { s.roundEnd = 1.8; s.rmsg = w < 0 ? '비겼어요! 다시 한 판' : CHAR[w].name + ' ' + s.round + '판 승!'; s.nextTurn = w < 0 ? 1 - s.turn : 1 - w; ev(s, 'score'); }
         } else { s.turn = 1 - s.turn; s.ph = 'aim'; s.turnT = 0; s.turnN++; }
       }
     }
@@ -165,6 +173,7 @@
       drawChar(ctx, k, x0, 110, 36, { face: k ? -1 : 1, happy: s.over === k, hurt: s.over === 1 - k });
       txt(ctx, CHAR[k].name + (view.me === k ? ' (나)' : ''), x0, 168, 17, CHAR[k].light);
       for (var n = 0; n < N; n++) { ctx.fillStyle = n < cnt ? CHAR[k].color : 'rgba(255,255,255,0.15)'; ctx.beginPath(); ctx.arc(x0 - 48 + n * 24, 200, 9, 0, 7); ctx.fill(); }
+      txt(ctx, (s.wins[k] >= 1 ? '★' : '☆') + (s.wins[k] >= 2 ? '★' : '☆'), x0, 140 + 0 * 0 + 86, 16, '#ffd24a');
       if (s.ph === 'place') {
         var r = RD(s, k), left = N - mine(s, k).length;
         if (s.ready[k]) txt(ctx, '준비 완료!', x0, r.y + r.h / 2, 18, '#9dff9a');
@@ -177,7 +186,9 @@
         if (s.ph === 'aim') txt(ctx, '내 알을 잡고 뒤로 당겼다 놓기', x0, 282, 12, 'rgba(255,255,255,0.75)', 'center', false);
       }
     }
-    if (s.ph === 'place' && s.t < 3) banner(ctx, '알까기', '먼저 내 쪽에 알 다섯 개를 놓아요');
+    if (view.field) scoreHud(ctx, view, s.wins[0], s.wins[1], s.round + '판 · 2판 먼저');
+    if (s.roundEnd > 0 && s.over < -1) banner(ctx, s.rmsg, s.wins[0] + ' : ' + s.wins[1]);
+    else if (s.ph === 'place' && s.t < 3) banner(ctx, s.round > 1 ? s.round + '판' : '알까기', s.round > 1 ? '다시 내 쪽에 알 다섯 개를 놓아요' : '먼저 내 쪽에 알 다섯 개를 놓아요 · 2판 먼저 이기면 승리');
     if (s.over > -2) banner(ctx, s.msg);
   }
 
@@ -237,7 +248,9 @@
       if (!best) { var a0 = mine(s, p)[0]; best = { a: a0, nx: p ? -1 : 1, ny: 0, d: 200, edge: 200 }; }
       var need = Math.sqrt(2 * FRIC * (best.d + best.edge + 40)) / 0.96;
       var pw = clamp(need / MAXV, 0.35, 1);
-      var err = (rnd({ seed: (s.t * 4441) | 0 }) - 0.5) * (0.3 / lvl);
+      var L = lvl < 0.85 ? 0 : lvl < 1.15 ? 1 : 2; // 단계별 겨냥 실수 (어려움일수록 정확)
+      var err = (rnd({ seed: (s.t * 4441 + p * 97) | 0 }) - 0.5) * [0.3, 0.18, 0.07][L];
+      pw = clamp(pw * (1 + (rnd({ seed: (s.t * 733 + p) | 0 }) - 0.5) * [0.4, 0.22, 0.08][L]), 0.3, 1);
       var ang = Math.atan2(best.ny, best.nx) + err;
       mem.plan = { x: best.a.x, y: best.a.y, px: best.a.x - Math.cos(ang) * pw * PULL, py: best.a.y - Math.sin(ang) * pw * PULL };
       mem.step = 0; mem.wait = 0.8 + rnd({ seed: (s.t * 13) | 0 }) * 0.6;

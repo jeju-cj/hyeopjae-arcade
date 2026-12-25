@@ -1,7 +1,7 @@
 'use strict';
 // 7. 붕어빵 가게 — 양쪽 가게에서 굽고, 가운데로 오는 손님을 먼저 잡는 쪽이 팔아요
 (function () {
-  var TIME = 90, MW = 104, MH = 70;
+  var TIME = 90, RUSH = 20, MW = 104, MH = 70;
   var FILL = { r: { name: '팥', color: '#6b2a22', price: 1000 }, c: { name: '슈크림', color: '#f3cf55', price: 1200 } };
   var GOLD = 3.6, PERFECT_HI = 6.2, BURN = 8.5;
   // 왼쪽 가게 기준 위치, 오른쪽은 좌우 대칭
@@ -75,6 +75,7 @@
     sh.tray = keep;
     var quick = c.pat < c.patMax * 0.4 ? 500 : 0;
     earn += quick;
+    if (s.time <= RUSH) earn = Math.round(earn * 1.5 / 100) * 100; // 마지막 20초 손님 몰림: 1.5배
     sh.money += earn; sh.served++;
     c.st = 'happy'; c.by = p; c.t = 0;
     s.fx.push({ k: 'coin', p: p, x: c.x, y: c.y - 60, t: 0, txt: '+' + earn.toLocaleString('ko-KR') + '원', gold: gold, quick: quick > 0 });
@@ -98,7 +99,10 @@
       });
     }
     if (s.start > 0) { s.start -= DT; return; }
+    var wasR = s.time > RUSH;
     s.time -= DT;
+    if (wasR && s.time <= RUSH) { s.rushMsg = 1.8; ev(s, 'go'); }
+    if (s.rushMsg > 0) s.rushMsg -= DT;
     if (s.time <= 0) {
       s.time = 0;
       var a = s.sh[0].money, b = s.sh[1].money;
@@ -107,7 +111,7 @@
     }
     // 손님
     s.nextCust -= DT;
-    if (s.nextCust <= 0 && waiting(s).length < 6) { spawn(s); s.nextCust = 1.6 + rnd(s) * 1.8 - Math.min(0.8, s.t / 120); }
+    if (s.nextCust <= 0 && waiting(s).length < 6) { spawn(s); s.nextCust = (1.6 + rnd(s) * 1.8 - Math.min(0.8, s.t / 120)) * (s.time <= RUSH ? 0.6 : 1); }
     var q = waiting(s);
     q.forEach(function (c, idx) {
       var spot = queueSpot(idx); c.qi = idx;
@@ -381,7 +385,10 @@
     });
     // 시간
     ctx.fillStyle = 'rgba(20,24,46,0.7)'; rrect(ctx, W / 2 - 46, 8, 92, 36, 18); ctx.fill();
-    txt(ctx, Math.ceil(s.time) + '초', W / 2, 27, 20, s.time < 10 ? '#ff7a6a' : '#fff');
+    var rush = s.time <= RUSH && s.over < -1;
+    txt(ctx, Math.ceil(s.time) + '초', W / 2, 27, 20, rush ? (Math.floor(s.t * 6) % 2 ? '#ffd24a' : '#ff7a6a') : '#fff');
+    if (rush) txt(ctx, '손님 몰림! 1.5배', W / 2, 52, 13, '#ff7a3a');
+    if (s.rushMsg > 0 && s.over < -1) banner(ctx, '손님이 몰려와요!', '마지막 20초는 받는 돈 1.5배');
     if (s.start > 0 && s.over < -1) banner(ctx, '붕어빵 가게', '빈 틀 → 반죽, 한 번 더 → 속, 초록에서 뒤집고 꺼내기!');
     if (s.over > -2) banner(ctx, s.msg, s.sh[0].money.toLocaleString('ko-KR') + '원 : ' + s.sh[1].money.toLocaleString('ko-KR') + '원');
   }
@@ -416,7 +423,7 @@
     controls: 'tap', mirror: false, labels: {},
     bands: ['#ffb98a', '#e8cf98'], // 남는 화면 칸 색
     local: { bg: '#e8cf98', crop: function (p) { return [p ? W - 620 : 0, 0, 620, H]; }, ctrl: 40 }, // 한 폰 둘이서: 반쪽마다 내 가게 쪽
-    help: '빈 틀을 누르면 반죽, 한 번 더 누르면 속(팥·슈크림)이 들어가요. 아래 막대가 초록일 때 눌러서 뒤집고, 다시 초록일 때 꺼내요. 가운데 손님 주문만큼 보관대에 모이면 보관대를 눌러 건네요. 두 가게가 같은 손님을 두고 경쟁해요. 90초 동안 더 많이 번 쪽이 이겨요.',
+    help: '빈 틀을 누르면 반죽, 한 번 더 누르면 속(팥·슈크림)이 들어가요. 아래 막대가 초록일 때 눌러서 뒤집고, 다시 초록일 때 꺼내요. 가운데 손님 주문만큼 보관대에 모이면 보관대를 눌러 건네요. 두 가게가 같은 손님을 두고 경쟁해요. 90초 동안 더 많이 번 쪽이 이겨요. 마지막 20초엔 손님이 몰리고 받는 돈이 1.5배예요.',
     create: create, step: step, render: render, ai: ai, result: result
   });
 })();
