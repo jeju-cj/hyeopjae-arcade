@@ -265,7 +265,7 @@
   }
 
   GAMES.push({
-    id: 'flick', name: '알까기', sub: '내 알을 놓고 튕겨서 밀어내기', color: '#c8954a',
+    id: 'flick', music: 'snow', name: '알까기', sub: '내 알을 놓고 튕겨서 밀어내기', color: '#c8954a',
     controls: 'drag', mirror: false, labels: {}, dragOffset: 0,
     bands: ['#2a1f3d', '#1b2440'], // 남는 화면 칸 색
     local: { bg: '#1f2242', shared: true, crop: [20, 30, W - 40, 480] },

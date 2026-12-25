@@ -557,7 +557,7 @@
   }
 
   GAMES.push({
-    id: 'sky', name: '귤 비행대', sub: '둘이 날며 점수 대결', color: '#1d7fa6',
+    id: 'sky', music: 'sky', name: '귤 비행대', sub: '둘이 날며 점수 대결', color: '#1d7fa6',
     controls: 'drag', mirror: false, labels: { b: '폭탄' }, snapEvery: 3,
     bands: ['#1f8fb5', '#1f8fb5'], // 남는 화면 칸 색
     local: { side: true }, // 한 폰 둘이서: 가로 폰 한 화면에 나란히

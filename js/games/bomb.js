@@ -428,7 +428,7 @@
   }
 
   GAMES.push({
-    id: 'bomb', name: '폭탄 대전', sub: '돌담 미로에서 쾅', color: '#e8433a',
+    id: 'bomb', music: 'maze', name: '폭탄 대전', sub: '돌담 미로에서 쾅', color: '#e8433a',
     controls: 'stick', mirror: false, labels: { a: '폭탄', b: '' },
     bands: ['#26303f', '#26303f'], // 남는 화면 칸 색
     local: { bg: '#26303f', shared: true, edge: OX + CW * CS + 14, crop: [OX - 120, OY - 12, CW * CS + 240, CH * CS + 24] },

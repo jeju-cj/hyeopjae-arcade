@@ -232,7 +232,7 @@
   }
 
   GAMES.push({
-    id: 'race', name: '귤 레이싱', sub: '피하고 먹고 먼저 도착', color: '#e8433a',
+    id: 'race', music: 'race', name: '귤 레이싱', sub: '피하고 먹고 먼저 도착', color: '#e8433a',
     controls: 'stick', mirror: false, labels: { a: '아이템', b: '' },
     bands: ['#4f9a3d', '#4f9a3d'], // 남는 화면 칸 색
     local: { bg: '#4f9a3d', crop: function (p) { return [VX[p], 0, VW, H]; } }, // 한 폰 둘이서: 반쪽마다 내 길만

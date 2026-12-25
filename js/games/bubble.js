@@ -291,7 +291,7 @@
   }
 
   GAMES.push({
-    id: 'bubble', name: '방울 가두기', sub: '밤바다 게 잡기', color: '#47c1d8',
+    id: 'bubble', music: 'puzzle', name: '방울 가두기', sub: '밤바다 게 잡기', color: '#47c1d8',
     controls: 'stick', mirror: false, labels: { a: '방울', b: '점프' },
     bands: ['#0d1838', '#163a5c'], // 남는 화면 칸 색
     local: { side: true }, // 한 폰 둘이서: 가로 폰 한 화면에 나란히

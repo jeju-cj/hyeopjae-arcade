@@ -419,7 +419,7 @@
   }
 
   GAMES.push({
-    id: 'bread', name: '붕어빵 가게', sub: '먼저 구워 먼저 파는 쪽이 이겨요', color: '#d9893a',
+    id: 'bread', music: 'shop', name: '붕어빵 가게', sub: '먼저 구워 먼저 파는 쪽이 이겨요', color: '#d9893a',
     controls: 'tap', mirror: false, labels: {},
     bands: ['#ffb98a', '#e8cf98'], // 남는 화면 칸 색
     local: { bg: '#e8cf98', crop: function (p) { return [p ? W - 620 : 0, 0, 620, H]; }, ctrl: 40 }, // 한 폰 둘이서: 반쪽마다 내 가게 쪽

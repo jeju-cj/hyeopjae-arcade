@@ -196,7 +196,7 @@
   }
 
   GAMES.push({
-    id: 'snow', name: '눈싸움', sub: '한라산 눈밭 한 판', color: '#6aa6e8',
+    id: 'snow', music: 'snow', name: '눈싸움', sub: '한라산 눈밭 한 판', color: '#6aa6e8',
     controls: 'stick', mirror: true, labels: { a: '던지기', b: '구르기' },
     bands: ['#e9f1f9', '#e9f1f9'], // 남는 화면 칸 색
     local: { side: true }, // 한 폰 둘이서: 가로 폰 한 화면에 나란히

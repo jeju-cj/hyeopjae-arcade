@@ -194,7 +194,7 @@
   }
 
   GAMES.push({
-    id: 'spin', name: '팽이 대결', sub: '부딪쳐서 밖으로 밀어내기', color: '#e08a2b',
+    id: 'spin', music: 'maze', name: '팽이 대결', sub: '부딪쳐서 밖으로 밀어내기', color: '#e08a2b',
     controls: 'stick', mirror: false, labels: { a: '돌진', b: '' },
     bands: ['#22304f', '#141c33'],
     local: { bg: '#141c33', shared: true, crop: [CX - AR - 140, CY - AR - 30, AR * 2 + 280, AR * 2 + 60], edge: CX + AR + 26 },

@@ -163,7 +163,7 @@
     return inp;
   }
   GAMES.push({
-    id: 'hockey', name: '에어하키', sub: '귤 퍽을 골문으로', color: '#ff8a1a',
+    id: 'hockey', music: 'race', name: '에어하키', sub: '귤 퍽을 골문으로', color: '#ff8a1a',
     controls: 'drag', mirror: true, labels: {},
     bands: ['#1d2b4f', '#1d2b4f'], // 남는 화면 칸 색
     local: { bg: '#1d2b4f', shared: true, crop: [L - 100, T - 20, R - L + 200, B - T + 40] },

@@ -97,6 +97,7 @@ function setChars(a, b) { CHAR[0] = CHARS[a] || CHARS[0]; CHAR[1] = CHARS[b] || 
 function drawChar(ctx, who, x, y, r, o) {
   o = o || {};
   var c = o.char != null ? CHARS[o.char] : CHAR[who], id = c.id;
+  if (typeof PIX !== 'undefined' && !o.vector) { PIX.drawChar(ctx, CHARS.indexOf(c), x, y, r, o); return; } // 도트 그림
   var face = o.face || 1, sq = o.squash || 0;
   ctx.save();
   ctx.translate(x, y);

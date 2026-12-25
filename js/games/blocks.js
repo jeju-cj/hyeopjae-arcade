@@ -266,7 +266,7 @@
   }
 
   GAMES.push({
-    id: 'blocks', name: '블록 대전', sub: '줄 지우고 방해 줄 보내기', color: '#9b6bff',
+    id: 'blocks', music: 'puzzle', name: '블록 대전', sub: '줄 지우고 방해 줄 보내기', color: '#9b6bff',
     controls: 'blocks', mirror: false, swap: true, aiNoDelay: true,
     bands: ['#1b2440', '#2a1f45'], // 남는 화면 칸 색
     local: { bg: '#1f2242', crop: [BX[0] - 104, BY - 52, BW * CS + 130, BH * CS + 62], ctrl: 96 }, // 한 폰 둘이서: 반쪽마다 내 판만 크게 labels: { a: '▲', b: '뚝' },

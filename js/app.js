@@ -68,7 +68,7 @@
   var snd = localStorage.getItem('hj-sound'); SFX.on = snd !== 'off';
   function sndLabel() { $('btnSound').textContent = SFX.on ? '소리 켜짐' : '소리 꺼짐'; }
   sndLabel();
-  $('btnSound').onclick = function () { SFX.on = !SFX.on; localStorage.setItem('hj-sound', SFX.on ? 'on' : 'off'); SFX.init(); sndLabel(); };
+  $('btnSound').onclick = function () { SFX.on = !SFX.on; if (!SFX.on && typeof MUSIC !== 'undefined') MUSIC.stop(); localStorage.setItem('hj-sound', SFX.on ? 'on' : 'off'); SFX.init(); sndLabel(); };
 
   // ---------- 방 (친구와 대결) ----------
   function roomGames(locked) {
@@ -216,9 +216,10 @@
     running = !online; // 온라인은 준비 신호(방장) / 첫 상태(참가자)를 받고 시작
     last = performance.now(); acc = 0;
     SFX.play('go');
+    if (typeof MUSIC !== 'undefined') MUSIC.play(G.music || 'beach');
   }
   function startMatch(seed) { prepareMatch(seed); }
-  function stopMatch() { running = false; Input.clear(); }
+  function stopMatch() { running = false; Input.clear(); if (typeof MUSIC !== 'undefined') MUSIC.stop(); }
   function tryLandscape(port) {
     try {
       var el = document.documentElement;
@@ -306,6 +307,7 @@
   function endMatch(r) {
     if (!running) return;
     running = false;
+    if (typeof MUSIC !== 'undefined') MUSIC.stop();
     var online = mode === 'host' || mode === 'guest';
     var t, sub = '';
     if (r.winner < 0) { t = '무승부!'; }
