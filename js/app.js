@@ -201,7 +201,7 @@
   function prepareMatch(seed, chars) {
     var pr = chars || pairFor(myChar, opChar);
     setChars(pr[0], pr[1]);
-    s = G.create(seed, { local: mode === 'local', online: mode === 'host' || mode === 'guest' }); frameNo = 0; seq = 0; hist = []; lastSeq = 0; remoteInp = emptyInput(); hostInp = emptyInput();
+    s = G.create(seed, { local: mode === 'local', online: mode === 'host' || mode === 'guest', lvl: LV[level].lvl }); frameNo = 0; seq = 0; hist = []; lastSeq = 0; remoteInp = emptyInput(); hostInp = emptyInput();
     myAgain = false; peerAgain = false; gotSnap = false;
     aiMem = { lvl: LV[level].lvl }; aiQ = [];
     var online = mode === 'host' || mode === 'guest';
@@ -349,7 +349,8 @@
     if (typeof MUSIC !== 'undefined') MUSIC.stop();
     var online = mode === 'host' || mode === 'guest';
     var t, sub = '';
-    if (r.winner < 0) { t = '무승부!'; }
+    if (r.label) { t = r.label; sub = '한 판 더 해 볼까요?'; }
+    else if (r.winner < 0) { t = '무승부!'; }
     else if (mode === 'local') { t = CHAR[r.winner].name + ' 승리!'; }
     else { var win = r.winner === (online ? me : 0); t = win ? '이겼어요! 🎉' : '아쉽게 졌어요'; sub = win ? '' : '한 판 더 해 볼까요?'; }
     $('resTitle').textContent = t; $('resSub').textContent = sub;
