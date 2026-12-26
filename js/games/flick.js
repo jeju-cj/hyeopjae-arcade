@@ -117,27 +117,41 @@
   function stone(ctx, o, p, sc, view) {
     var c = CHAR[p];
     ctx.save(); ctx.translate(o.x, o.y); ctx.scale(sc, sc);
-    ctx.fillStyle = 'rgba(0,0,0,0.28)'; ctx.beginPath(); ctx.ellipse(3, 5, SR, SR * 0.9, 0, 0, 7); ctx.fill();
-    var g = ctx.createRadialGradient(-SR * 0.4, -SR * 0.45, 2, 0, 0, SR);
-    g.addColorStop(0, '#ffffff'); g.addColorStop(0.35, c.light); g.addColorStop(1, c.dark);
+    // 그림자 (부드럽게 두 겹)
+    ctx.fillStyle = 'rgba(40,20,0,0.18)'; ctx.beginPath(); ctx.ellipse(4, 7, SR * 1.08, SR * 0.98, 0, 0, 7); ctx.fill();
+    ctx.fillStyle = 'rgba(40,20,0,0.3)'; ctx.beginPath(); ctx.ellipse(2.5, 4.5, SR * 0.98, SR * 0.9, 0, 0, 7); ctx.fill();
+    // 알 옆면(두께)
+    ctx.fillStyle = c.dark; ctx.beginPath(); ctx.arc(0, 2.5, SR, 0, 7); ctx.fill();
+    // 윗면: 반들반들한 바둑알
+    var g = ctx.createRadialGradient(-SR * 0.35, -SR * 0.45, 1, 0, 0, SR * 1.05);
+    g.addColorStop(0, '#ffffff'); g.addColorStop(0.28, c.light); g.addColorStop(0.75, c.color || c.light); g.addColorStop(1, c.dark);
     ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, SR, 0, 7); ctx.fill();
-    ctx.strokeStyle = 'rgba(0,0,0,0.25)'; ctx.lineWidth = 1.5; ctx.stroke();
-    ctx.rotate(upr(view, p)); drawChar(ctx, p, 0, 1, SR * 0.6, { noShadow: true, vector: true });
+    ctx.strokeStyle = 'rgba(255,255,255,0.55)'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(0, 0, SR - 1.5, Math.PI * 1.05, Math.PI * 1.7); ctx.stroke();
+    ctx.strokeStyle = 'rgba(0,0,0,0.35)'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.arc(0, 0, SR, 0, 7); ctx.stroke();
+    ctx.save(); ctx.rotate(upr(view, p)); drawChar(ctx, p, 0, 1, SR * 0.6, { noShadow: true, vector: true }); ctx.restore();
+    // 반짝임
+    ctx.fillStyle = 'rgba(255,255,255,0.75)'; ctx.beginPath(); ctx.ellipse(-SR * 0.42, -SR * 0.5, SR * 0.22, SR * 0.11, -0.6, 0, 7); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,0.9)'; ctx.beginPath(); ctx.arc(-SR * 0.62, -SR * 0.3, 1.8, 0, 7); ctx.fill();
     ctx.restore();
   }
   function render(ctx, s, view) {
-    PIX.pixelate(ctx, 0, 0, W, H, 3, function (c) { drawBoardLayer(c, s, view); });
+    drawBoardLayer(ctx, s, view); // 선명하게 (도트로 뭉개지 않음)
     renderRest(ctx, s, view);
   }
   function drawBoardLayer(ctx, s, view) {
-    var g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#2a1f3d'); g.addColorStop(1, '#1b2440');
+    // 방바닥(초록 융) + 가운데 조명
+    var g = ctx.createRadialGradient(W / 2, H / 2, 60, W / 2, H / 2, W * 0.65); g.addColorStop(0, '#2f5a4a'); g.addColorStop(1, '#14261f');
     ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
-    // 바둑판
-    ctx.fillStyle = 'rgba(0,0,0,0.35)'; rrect(ctx, BX - 6, BY + 4, BS + 18, BS + 16, 12); ctx.fill();
-    var wg = ctx.createLinearGradient(BX, BY, BX + BS, BY + BS); wg.addColorStop(0, '#f0c987'); wg.addColorStop(1, '#d9a45a');
-    ctx.fillStyle = wg; rrect(ctx, BX, BY, BS, BS, 8); ctx.fill();
-    ctx.strokeStyle = 'rgba(150,100,40,0.18)'; ctx.lineWidth = 3;
-    for (var w = 0; w < 9; w++) { ctx.beginPath(); ctx.moveTo(BX, BY + 30 + w * 52); ctx.bezierCurveTo(BX + 150, BY + 20 + w * 52, BX + 300, BY + 45 + w * 52, BX + BS, BY + 28 + w * 52); ctx.stroke(); }
+    // 바둑판: 두꺼운 나무판 (옆면 + 윗면 + 테두리)
+    ctx.fillStyle = 'rgba(0,0,0,0.4)'; rrect(ctx, BX - 4, BY + 10, BS + 16, BS + 16, 14); ctx.fill();
+    ctx.fillStyle = '#9a6430'; rrect(ctx, BX, BY + 8, BS, BS, 10); ctx.fill();
+    var wg = ctx.createLinearGradient(BX, BY, BX + BS, BY + BS); wg.addColorStop(0, '#f6d49a'); wg.addColorStop(0.5, '#ebbd78'); wg.addColorStop(1, '#d9a35a');
+    ctx.fillStyle = wg; rrect(ctx, BX, BY, BS, BS, 10); ctx.fill();
+    // 나뭇결
+    for (var w = 0; w < 16; w++) { ctx.strokeStyle = w % 3 ? 'rgba(160,100,40,0.12)' : 'rgba(140,85,30,0.2)'; ctx.lineWidth = w % 3 ? 1.5 : 2.5; var gy = BY + 14 + w * (BS - 20) / 15; ctx.beginPath(); ctx.moveTo(BX + 4, gy); ctx.bezierCurveTo(BX + BS * 0.3, gy - 8 + (w % 2) * 10, BX + BS * 0.65, gy + 9 - (w % 3) * 6, BX + BS - 4, gy - 2); ctx.stroke(); }
+    ctx.strokeStyle = 'rgba(255,240,210,0.6)'; ctx.lineWidth = 2; rrect(ctx, BX + 1, BY + 1, BS - 2, BS - 2, 9); ctx.stroke();
+    var sh = ctx.createLinearGradient(BX, BY, BX + BS * 0.6, BY + BS * 0.6); sh.addColorStop(0, 'rgba(255,255,255,0.18)'); sh.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = sh; rrect(ctx, BX, BY, BS, BS, 10); ctx.fill();
     ctx.strokeStyle = 'rgba(60,35,10,0.55)'; ctx.lineWidth = 1.2;
     for (var i = 0; i < 13; i++) { var q = BX + 20 + i * (BS - 40) / 12; ctx.beginPath(); ctx.moveTo(q, BY + 20); ctx.lineTo(q, BY + BS - 20); ctx.stroke(); var q2 = BY + 20 + i * (BS - 40) / 12; ctx.beginPath(); ctx.moveTo(BX + 20, q2); ctx.lineTo(BX + BS - 20, q2); ctx.stroke(); }
     ctx.fillStyle = 'rgba(60,35,10,0.7)';

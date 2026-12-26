@@ -498,7 +498,7 @@
 
   GAMES.push({
     id: 'bomb', music: 'maze', name: '폭탄 대전', sub: '돌담 미로에서 쾅', color: '#e8433a',
-    controls: 'stick', mirror: false, labels: { a: '폭탄', b: '' },
+    controls: 'stick', dirs: 4, mirror: false, labels: { a: '폭탄', b: '' },
     bands: ['#26303f', '#26303f'], // 남는 화면 칸 색
     local: { bg: '#26303f', shared: true, edge: OX + CW * CS + 14, crop: [OX - 120, OY - 12, CW * CS + 240, CH * CS + 24] },
     help: '폭탄으로 감귤 상자를 부수고 불꽃·폭탄·속도 아이템을 모아요. 주황 킥을 먹으면 폭탄 쪽으로 걸어가 폭탄을 차서 미끄러뜨리고, 보라 글러브를 먹으면 폭탄 위에서 한 번 더 눌러 앞쪽 3칸 너머로 던져요. 불꽃에 닿으면 쓰러져요. 내 폭탄 불꽃도 조심해요. 상대를 쓰러뜨려야 라운드가 끝나고, 3승 먼저 하면 이겨요.',

@@ -59,6 +59,10 @@ var SFX = {
       case 'btn': this.tone(1800, 0.018, 'square', 0.05, 0.5); this.thump(160, 0.04, 0.12); break; // 버튼 딸깍
       case 'btn2': this.tone(1500, 0.015, 'square', 0.04, 0.6); break;
       case 'tick': this.tone(2400, 0.01, 'square', 0.025); break; // 레버 딸깍
+      case 'ptock': this.noise(0.015, 0.16); this.tone(1050, 0.05, 'sine', 0.22, 0.7); this.thump(180, 0.05, 0.18); break; // 탁구공이 라켓에 '똑'
+      case 'pperf': this.noise(0.02, 0.2); this.tone(1200, 0.05, 'sine', 0.26, 0.7); this.thump(140, 0.08, 0.3); this.tone(1568, 0.12, 'triangle', 0.1); this.tone(2349, 0.16, 'triangle', 0.07); break; // 정타: 똑 + 반짝
+      case 'pweak': this.tone(620, 0.05, 'sine', 0.14, 0.6); this.noise(0.02, 0.08); break; // 빗맞음: 퍽
+      case 'ptable': this.tone(1500, 0.025, 'sine', 0.16, 0.8); this.noise(0.008, 0.08); break; // 탁구대에 '딱'
       case 'hit': this.noise(0.03, 0.18); this.thump(150, 0.07, 0.25); this.tone(520, 0.08, 'square', 0.08, 1.6); break;
       case 'spike': this.noise(0.1, 0.3); this.thump(90, 0.16, 0.4); this.tone(880, 0.12, 'sawtooth', 0.12, 0.4); break;
       case 'jump': this.tone(300, 0.12, 'triangle', 0.12, 2); break;

@@ -142,6 +142,8 @@ var Input = (function () {
     var dx = pt.x - pt.ox, dy = pt.y - pt.oy, rad = pt.c.rad, d = Math.sqrt(dx * dx + dy * dy);
     if (d > rad) { dx = dx / d * rad; dy = dy / d * rad; d = rad; }
     // 레버가 새 방향(8방향)으로 넘어갈 때 딸깍 (오락실 레버의 마이크로스위치 느낌)
+    var four = game && game.dirs === 4; // 4방향 레버: 상하좌우로만 (대각선 없음)
+    if (four && d >= rad * 0.18) { if (Math.abs(dx) >= Math.abs(dy)) dy = 0; else dx = 0; d = Math.abs(dx) + Math.abs(dy); }
     var oct = d > rad * 0.45 ? Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) & 7 : -1;
     if (oct !== pt.oct) { if (oct >= 0) { if (navigator.vibrate) { try { navigator.vibrate(5); } catch (e) { } } SFX.play('tick'); } pt.oct = oct; }
     inp.dx = d < rad * 0.18 ? 0 : dx / rad; inp.dy = d < rad * 0.18 ? 0 : dy / rad;
@@ -209,7 +211,8 @@ var Input = (function () {
         ctx.strokeStyle = 'rgba(255,255,255,' + (st ? 0.5 : 0.28) + ')'; ctx.lineWidth = 2; ctx.beginPath();
         for (var g8 = 0; g8 <= 8; g8++) { var ga = g8 / 8 * Math.PI * 2 + Math.PI / 8; if (g8) ctx.lineTo(bx + Math.cos(ga) * rad, by + Math.sin(ga) * rad); else ctx.moveTo(bx + Math.cos(ga) * rad, by + Math.sin(ga) * rad); }
         ctx.stroke();
-        for (var g4 = 0; g4 < 8; g4++) { var gb = g4 / 8 * Math.PI * 2, lit = st && st.oct === g4; ctx.fillStyle = lit ? 'rgba(255,200,80,0.95)' : 'rgba(255,255,255,0.18)'; ctx.beginPath(); ctx.arc(bx + Math.cos(gb) * rad * 0.78, by + Math.sin(gb) * rad * 0.78, lit ? 4 : 2.5, 0, 7); ctx.fill(); }
+        if (game.dirs === 4) { ctx.strokeStyle = 'rgba(0,0,0,0.35)'; ctx.lineWidth = rad * 0.34; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(bx - rad * 0.8, by); ctx.lineTo(bx + rad * 0.8, by); ctx.moveTo(bx, by - rad * 0.8); ctx.lineTo(bx, by + rad * 0.8); ctx.stroke(); ctx.lineCap = 'butt'; } // 십자 홈
+        for (var g4 = 0; g4 < 8; g4++) { if (game.dirs === 4 && g4 % 2) continue; var gb = g4 / 8 * Math.PI * 2, lit = st && st.oct === g4; ctx.fillStyle = lit ? 'rgba(255,200,80,0.95)' : 'rgba(255,255,255,0.18)'; ctx.beginPath(); ctx.arc(bx + Math.cos(gb) * rad * 0.78, by + Math.sin(gb) * rad * 0.78, lit ? 4 : 2.5, 0, 7); ctx.fill(); }
         var kx = bx + inp.dx * rad * 0.8, ky = by + inp.dy * rad * 0.8, kr = rad * 0.46;
         // 막대(기둥)와 공 손잡이: 기울면 기둥이 보이고 그림자가 반대로
         ctx.strokeStyle = 'rgba(30,30,40,0.85)'; ctx.lineWidth = kr * 0.45; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(bx, by); ctx.lineTo(kx, ky); ctx.stroke(); ctx.lineCap = 'butt';
