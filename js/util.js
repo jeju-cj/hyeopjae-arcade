@@ -83,6 +83,30 @@ var SFX = {
       case 'garbage': this.tone(120, 0.15, 'sawtooth', 0.1); break;
       case 'count': this.tone(440, 0.1, 'square', 0.08); break;
       case 'go': this.tone(880, 0.25, 'square', 0.1); break;
+      case 'bell': this.tone(1760, 0.7, 'sine', 0.16, 0.98); this.tone(2637, 0.45, 'sine', 0.07, 0.99); this.tone(3520, 0.2, 'triangle', 0.04); this.thump(220, 0.05, 0.12); break; // 종 땡
+      // 서부 결투: 신호 소리와 가짜 소리
+      case 'shot': this.noise(0.32, 0.45); this.thump(60, 0.3, 0.55); this.tone(130, 0.22, 'sawtooth', 0.14, 0.3); break;
+      case 'misfire': this.tone(420, 0.06, 'square', 0.1, 0.5); this.noise(0.05, 0.12); break;
+      case 'step': this.noise(0.04, 0.1); this.thump(190, 0.05, 0.12); this.tone(3200, 0.03, 'triangle', 0.03); break;
+      case 'wind': this.noise(1.4, 0.035); break;
+      case 'mstop': if (typeof MUSIC !== 'undefined') MUSIC.stop(); break;
+      case 'mwest': if (typeof MUSIC !== 'undefined') MUSIC.play('western'); break;
+      case 'c_bell': this.tone(1760, 0.7, 'sine', 0.18, 0.98); this.tone(2637, 0.45, 'sine', 0.08, 0.99); break;
+      case 'c_gun': this.noise(0.22, 0.4); this.thump(75, 0.22, 0.5); this.tone(180, 0.12, 'sawtooth', 0.12, 0.4); break;
+      case 'c_whistle': this.tone(2900, 0.42, 'sine', 0.13, 1.02); this.tone(3060, 0.42, 'square', 0.025, 1.02); break;
+      case 'c_drum': this.thump(62, 0.38, 0.65); this.noise(0.12, 0.22); break;
+      case 'c_flag': this.noise(0.12, 0.08); this.tone(500, 0.12, 'triangle', 0.08, 1.8); break;
+      case 'f_lowbell': this.tone(880, 0.6, 'sine', 0.16, 0.98); this.tone(1318, 0.4, 'sine', 0.06, 0.99); break;
+      case 'f_dingdong': this.tone(1319, 0.28, 'sine', 0.15); setTimeout(function () { SFX.tone(1047, 0.5, 'sine', 0.15); }, 260); break;
+      case 'f_rooster': this.tone(620, 0.13, 'sawtooth', 0.08, 1.4); setTimeout(function () { SFX.tone(950, 0.12, 'sawtooth', 0.08, 1.15); }, 150); setTimeout(function () { SFX.tone(1150, 0.5, 'sawtooth', 0.08, 0.62); }, 300); break;
+      case 'f_pop': this.tone(520, 0.07, 'sine', 0.22, 2.4); this.noise(0.03, 0.1); break;
+      case 'f_clap': this.noise(0.05, 0.32); setTimeout(function () { SFX.noise(0.04, 0.2); }, 30); break;
+      case 'f_balloon': this.noise(0.16, 0.3); this.tone(300, 0.08, 'sine', 0.12, 0.5); break;
+      case 'f_bird': [0, 110, 220].forEach(function (d) { setTimeout(function () { SFX.tone(3300, 0.07, 'sine', 0.1, 1.4); }, d); }); break;
+      case 'f_kettle': this.tone(2700, 0.55, 'sine', 0.06, 1.05); this.noise(0.55, 0.05); break;
+      case 'f_wood': this.tone(1150, 0.05, 'square', 0.11, 0.6); break;
+      case 'f_knock': this.thump(160, 0.06, 0.32); setTimeout(function () { SFX.thump(160, 0.06, 0.32); }, 140); break;
+      case 'f_flag': this.noise(0.12, 0.08); this.tone(500, 0.12, 'triangle', 0.08, 1.8); break;
       case 'win': [523, 659, 784, 1046].forEach(function (f, i) { setTimeout(function () { SFX.tone(f, 0.18, 'square', 0.09); }, i * 110); }); break;
     }
   }

@@ -201,7 +201,7 @@
   function prepareMatch(seed, chars) {
     var pr = chars || pairFor(myChar, opChar);
     setChars(pr[0], pr[1]);
-    s = G.create(seed, { local: mode === 'local' }); frameNo = 0; seq = 0; hist = []; lastSeq = 0; remoteInp = emptyInput(); hostInp = emptyInput();
+    s = G.create(seed, { local: mode === 'local', online: mode === 'host' || mode === 'guest' }); frameNo = 0; seq = 0; hist = []; lastSeq = 0; remoteInp = emptyInput(); hostInp = emptyInput();
     myAgain = false; peerAgain = false; gotSnap = false;
     aiMem = { lvl: LV[level].lvl }; aiQ = [];
     var online = mode === 'host' || mode === 'guest';
@@ -275,12 +275,12 @@
   }
   // 소리 + (게임이 정해 둔) 화면 흔들림 + 짧은 진동
   // 타격감 (오락실 게임처럼): 맞는 순간 잠깐 멈춤(히트스톱), 화면 번쩍임, 확대 펀치, 집중선, 흔들림, 진동
-  var BUZZ = { boom: 34, goal: [20, 30, 40], score: 18, lose: [40, 30, 60], spike: 22, tetra: [25, 20, 35], garbage: 20, hit: 10, splat: 16, wall: 6, item: 12, pop: 8, puck: 9, coin: 10, power: [15, 20, 15], win: [30, 40, 30, 40, 80] }, appShake = 0;
-  var STOP = { spike: 5, boom: 4, goal: 7, tetra: 6, lose: 8, splat: 3, hit: 2, score: 3 }; // 멈출 틱 수
-  var FLASH = { spike: 0.18, boom: 0.28, goal: 0.35, tetra: 0.3, lose: 0.32, win: 0.4, power: 0.15 };
-  var PUNCH = { spike: 0.035, boom: 0.03, goal: 0.045, tetra: 0.03, lose: 0.04, win: 0.03 };
-  var LINES = { spike: 0.35, goal: 0.55, tetra: 0.45, win: 0.7, lose: 0.45, boom: 0.3 };
-  var SHAKE0 = { boom: 6, goal: 7, spike: 4, lose: 8, tetra: 6, splat: 3, hit: 1.5, garbage: 4 };
+  var BUZZ = { shot: [30, 20, 60], boom: 34, goal: [20, 30, 40], score: 18, lose: [40, 30, 60], spike: 22, tetra: [25, 20, 35], garbage: 20, hit: 10, splat: 16, wall: 6, item: 12, pop: 8, puck: 9, coin: 10, power: [15, 20, 15], win: [30, 40, 30, 40, 80] }, appShake = 0;
+  var STOP = { shot: 9, spike: 5, boom: 4, goal: 7, tetra: 6, lose: 8, splat: 3, hit: 2, score: 3 }; // 멈출 틱 수
+  var FLASH = { shot: 0.5, spike: 0.18, boom: 0.28, goal: 0.35, tetra: 0.3, lose: 0.32, win: 0.4, power: 0.15 };
+  var PUNCH = { shot: 0.06, spike: 0.035, boom: 0.03, goal: 0.045, tetra: 0.03, lose: 0.04, win: 0.03 };
+  var LINES = { shot: 0.8, spike: 0.35, goal: 0.55, tetra: 0.45, win: 0.7, lose: 0.45, boom: 0.3 };
+  var SHAKE0 = { shot: 9, boom: 6, goal: 7, spike: 4, lose: 8, tetra: 6, splat: 3, hit: 1.5, garbage: 4 };
   var hitStop = 0, stopCd = 0, flashA = 0, flashC = '255,255,255', punch = 0, linesT = 0;
   function playEv(st) {
     if (st.ev && st.ev.length) {
@@ -315,13 +315,13 @@
     if (mode === 'solo') { G.step(s, [conv(Input.get(0)), aiInput()]); playEv(s); }
     else if (mode === 'local') { G.step(s, [convL(Input.get(0), 0), convL(Input.get(1), 1)]); playEv(s); }
     else if (mode === 'host') {
-      var mine = conv(Input.get(0));
+      var mine = conv(Input.get(0)); if (G.stamp) G.stamp(s, mine, 0);
       G.step(s, [mine, remoteInp]); playEv(s);
       frameNo++;
       if (frameNo % (G.snapEvery || 2) === 0) Net.send({ t: 's', f: frameNo, a: lastSeq, h: mine, j: pack(s) });
       pingT += DT; if (pingT > 2) { pingT = 0; Net.send({ t: 'pg', ts: performance.now(), lat: lat }); }
     } else if (mode === 'guest') {
-      var my = conv(Input.get(me));
+      var my = conv(Input.get(me)); if (G.stamp) G.stamp(s, my, me); // 내 화면에서 본 반응 시간 (온라인 공정성)
       seq++; hist.push({ q: seq, i: my });
       if (hist.length > 240) hist.shift();
       Net.send({ t: 'i', q: seq, i: my });
