@@ -1,7 +1,7 @@
 'use strict';
 // 8. 귤 비행대 — 세로로 흐르는 제주 하늘 슈팅 (둘이 같이 날며 점수 대결)
 (function () {
-  var LIVES = 3, BOMBS = 3, MAXLV = 10, HITR = 5, SCROLL = 70;
+  var LIVES = 5, BOMBS = 3, MAXLV = 10, HITR = 5, SCROLL = 70;
   var KILL = { gull: 100, swirl: 150, boat: 400, heavy: 800, hawk: 200, mine: 150, jet: 500, mid: 6000, boss: 25000 };
   var HP = { gull: 2, swirl: 3, boat: 12, heavy: 24, hawk: 4, mine: 6, jet: 16, mid: 1300, boss: 12000 };
   var RAD = { gull: 18, swirl: 17, boat: 24, heavy: 36, hawk: 18, mine: 16, jet: 26, mid: 62, boss: 92 };
@@ -63,14 +63,13 @@
     s.stage++; s.st = 0; s.wi = 0; s.eb = []; s.waves = script(s); s.banner = 2.8; s.bossOn = 0;
     s.pl.forEach(function (o, p) {
       o.sc += 10000 * (s.stage - 1);
-      if (o.lives <= 0 && !o.alive) { o.lives = 1; o.alive = true; o.inv = 3; o.x = p ? 620 : 340; o.y = 470; } // 떨어진 사람도 다음 스테이지는 1목숨으로
-      else o.lives = Math.min(5, o.lives + 1);
+      o.lives = Math.min(9, o.lives + 1);
       o.bombs = Math.min(5, o.bombs + 1);
     });
     ev(s, 'power');
   }
-  function create(seed) {
-    var s = { seed: seed | 0, t: 0, st: 0, scroll: 0, over: -2, msg: '', start: 2, en: [], ps: [], eb: [], it: [], fx: [], tx: [], pt: [], rings: [], nid: 1, wi: 0, flash: 0, clear: 0, bossOn: 0, stage: 1, banner: 0 };
+  function create(seed, opts) {
+    var s = { seed: seed | 0, t: 0, st: 0, scroll: 0, over: -2, msg: '', start: 2, en: [], ps: [], eb: [], it: [], fx: [], tx: [], pt: [], rings: [], nid: 1, wi: 0, flash: 0, clear: 0, bossOn: 0, stage: 1, banner: 0, solo: !(opts && (opts.local || opts.online)), cont: 0, conts: 0 };
     s.waves = script(s);
     s.pl = [0, 1].map(function (p) { return { x: p ? 620 : 340, y: 470, alive: true, lives: LIVES, bombs: BOMBS, lv: 1, sc: 0, inv: 2.5, dead: 0, cd: 0, anc: null, tp: false, bombT: 0, tilt: 0 }; });
     return s;
@@ -185,6 +184,9 @@
     var bombP = pressed(s, p, inp, 'b'), chgP = pressed(s, p, inp, 'a');
     o.inv = Math.max(0, o.inv - DT); o.bombT = Math.max(0, o.bombT - DT);
     if (!o.alive) {
+      // 혼자 할 때: 목숨이 다 떨어지면 이어하기 (버튼이나 화면을 누르면 목숨 5개로 다시)
+      var tpE = !!inp.tp && !o.tpWas; o.tpWas = !!inp.tp;
+      if (o.lives <= 0 && s.solo && p === 0 && s.cont > 0 && s.cont < 9.4 && (bombP || chgP || tpE)) { o.lives = LIVES; o.dead = 0.4; s.cont = 0; s.conts++; ev(s, 'power'); s.tx.push({ x: W / 2, y: H / 2, t: 0, txt: '이어하기!', c: '#fff6a0' }); }
       if (o.lives > 0) { o.dead -= DT; if (o.dead <= 0) { o.alive = true; o.x = p ? 620 : 340; o.y = 560; o.inv = 3; o.anc = null; } }
       return;
     }
@@ -321,6 +323,19 @@
     s.pl.forEach(function (o) { o.t2 = (o.t2 || 0) + DT * 5; if (o.lvFx > 0) o.lvFx = Math.max(0, o.lvFx - DT * 1.5); });
     if (s.over > -2) { s.overT = (s.overT || 0) + DT; return; }
     stepPlayer(s, 0, inp[0]); stepPlayer(s, 1, inp[1]);
+    var out = s.pl.map(function (o) { return !o.alive && o.lives <= 0; });
+    if (!s.solo && (out[0] || out[1])) { // 둘이서: 한쪽 목숨이 다 떨어지면 끝
+      if (out[0] && out[1]) endGame(s, '둘 다 격추됐어요');
+      else { s.over = out[0] ? 1 : 0; s.msg = CHAR[s.over].name + ' 승리!'; s.why = CHAR[1 - s.over].name + ' 목숨이 다 떨어졌어요'; ev(s, 'win'); }
+      return;
+    }
+    if (s.solo) {
+      if (out[1]) { s.pl[1].lives = LIVES; s.pl[1].dead = 1.6; } // 같이 나는 컴퓨터는 알아서 이어함
+      if (out[0]) {
+        if (s.cont <= 0 && !s.contShown) { s.cont = 10; s.contShown = true; }
+        else if (s.cont > 0) { var c0 = Math.ceil(s.cont); s.cont -= DT; if (Math.ceil(s.cont) !== c0) ev(s, 'tick'); if (s.cont <= 0) { s.over = -1; s.label = '게임 오버'; s.msg = '게임 오버'; s.why = '스테이지 ' + s.stage + '까지'; ev(s, 'lose'); return; } }
+      } else s.contShown = false;
+    }
     if (s.start > 0) { s.start -= DT; return; }
     if (s.banner > 0) s.banner -= DT;
     if (s.clear > 0) {
@@ -407,14 +422,13 @@
       if (!got && it.y > H + 20 && it.k === 'M' && it.by >= 0 && s.pl[it.by].mc > 0) { s.pl[it.by].mc = 0; s.tx.push({ x: clamp(it.x, 60, W - 60), y: H - 40, t: 0, txt: '동전 놓침', c: '#ffb0a0', sm: 1 }); }
       if (got || it.y > H + 20) s.it.splice(m, 1);
     }
-    if (!s.pl[0].alive && !s.pl[1].alive && s.pl[0].lives <= 0 && s.pl[1].lives <= 0 && s.clear <= 0) endGame(s, '스테이지 ' + s.stage + '에서 모두 격추됐어요');
   }
   function endGame(s, why) {
     var a = s.pl[0].sc, b = s.pl[1].sc;
     s.over = a === b ? -1 : a > b ? 0 : 1;
     s.msg = s.over < 0 ? '무승부!' : CHAR[s.over].name + ' 점수 승리!'; s.why = why; ev(s, 'win');
   }
-  function result(s) { return s.over > -2 && s.overT > 2 ? { winner: s.over } : null; }
+  function result(s) { return s.over > -2 && s.overT > 2 ? (s.label ? { winner: -1, label: s.label } : { winner: s.over }) : null; }
 
   // ---------- 그리기 ----------
   function hash(n) { var x = Math.sin(n * 127.1) * 43758.5453; return x - Math.floor(x); }
@@ -682,6 +696,12 @@
     }
     if (s.clear > 0 && s.over < -1) banner(ctx, BOSSN[s.stage - 1] + '을 물리쳤어요!', s.stage < NST ? '다음 스테이지로! 목숨 +1 · 폭탄 +1' : '마지막 보스까지 해냈어요!');
     if (s.banner > 0 && s.over < -1) { var bk = Math.min(1, s.banner, 2.8 - s.banner + 0.2); ctx.globalAlpha = Math.max(0, Math.min(1, bk * 2)); ctx.fillStyle = 'rgba(0,0,0,0.45)'; ctx.fillRect(0, H / 2 - 56, W, 96); txtOutline(ctx, 'STAGE ' + s.stage, W / 2, H / 2 - 14, 46, '#ffe08a'); txt(ctx, THEME[s.stage - 1].name, W / 2, H / 2 + 26, 18, '#fff'); ctx.globalAlpha = 1; }
+    if (s.cont > 0 && s.over < -1) {
+      ctx.fillStyle = 'rgba(10,10,30,0.55)'; ctx.fillRect(0, H / 2 - 90, W, 170);
+      txtOutline(ctx, '이어하기?', W / 2, H / 2 - 44, 40, '#ffe08a');
+      var cn = Math.ceil(s.cont), pk = 1 + (Math.ceil(s.cont) - s.cont) * 0.4; txtOutline(ctx, String(cn), W / 2, H / 2 + 12, 54 * pk, cn <= 3 ? '#ff6a5a' : '#fff');
+      txt(ctx, '버튼이나 화면을 누르면 목숨 5개로 이어서 날아요' + (s.conts ? ' · 이어하기 ' + s.conts + '번' : ''), W / 2, H / 2 + 60, 15, '#fff');
+    }
     if (s.over > -2) banner(ctx, s.msg, s.why + ' · ' + s.pl[0].sc.toLocaleString('ko-KR') + ' : ' + s.pl[1].sc.toLocaleString('ko-KR'));
   }
 
@@ -727,7 +747,7 @@
     bands: ['#1f8fb5', '#1f8fb5'], // 남는 화면 칸 색
     local: { side: true }, // 한 폰 둘이서: 가로 폰 한 화면에 나란히
     shakeOn: { boom: 5, lose: 8, garbage: 4 }, calm: ['boom', 'score', 'item', 'hit'], // 이 일이 생기면 화면이 살짝 흔들림 (격추는 잦아서 멈춤·번쩍임 없음)
-    help: '손가락을 화면에 대고 끌면 비행기가 따라 움직이고, 총은 저절로 쏴요. 가운데 흰 점에만 맞지 않으면 돼요. P는 화력(10단계, 다 채우면 기체가 진화), B는 폭탄, 파란 방패는 보호막(총알 3번 막기), 귤 동전은 점수예요. 동전은 연달아 먹을수록 값이 올라가고(200→3,000), 반짝일 때 먹으면 두 배! 내가 떨군 동전을 놓치면 처음 값으로 돌아가요. 비행기 밑 주황 게이지가 차면 모아쏘기: 1칸 귤 대포, 2칸 + 유도탄, 3칸 귤 태풍. 격추되면 먹은 P와 폭탄이 흩어지고 1단계부터 다시 시작해요. 위험할 땐 폭탄으로 총알을 지워요. 둘이 같이 날며 먹구름 비행선을 물리치고, 점수가 높은 쪽이 이겨요.',
+    help: '목숨은 5개. 둘이서 할 때는 한쪽 목숨이 다 떨어지면 끝, 혼자 할 때는 10초 안에 누르면 이어하기로 계속 날아요. 손가락을 화면에 대고 끌면 비행기가 따라 움직이고, 총은 저절로 쏴요. 가운데 흰 점에만 맞지 않으면 돼요. P는 화력(10단계, 다 채우면 기체가 진화), B는 폭탄, 파란 방패는 보호막(총알 3번 막기), 귤 동전은 점수예요. 동전은 연달아 먹을수록 값이 올라가고(200→3,000), 반짝일 때 먹으면 두 배! 내가 떨군 동전을 놓치면 처음 값으로 돌아가요. 비행기 밑 주황 게이지가 차면 모아쏘기: 1칸 귤 대포, 2칸 + 유도탄, 3칸 귤 태풍. 격추되면 먹은 P와 폭탄이 흩어지고 1단계부터 다시 시작해요. 위험할 땐 폭탄으로 총알을 지워요. 둘이 같이 날며 먹구름 비행선을 물리치고, 점수가 높은 쪽이 이겨요.',
     create: create, step: step, render: render, ai: ai, result: result
   });
 })();
