@@ -18,9 +18,10 @@ function sign(v) { return v > 0 ? 1 : v < 0 ? -1 : 0; }
 function emptyInput() { return { dx: 0, dy: 0, a: false, b: false, an: 0, bn: 0, tp: false, tx: 0, ty: 0 }; }
 // 버튼을 새로 눌렀는지 (누른 횟수 카운터 비교)
 function pressed(s, p, inp, key) {
-  if (!s.pv) s.pv = [{ an: 0, bn: 0 }, { an: 0, bn: 0 }];
+  if (!s.pv) s.pv = [{}, {}];
   var k = key + 'n';
   var was = s.pv[p][k], now = inp[k] || 0;
+  if (was === undefined) { s.pv[p][k] = now; return false; } // 새 판 첫 순간: 지난 판에 누른 횟수를 눌림으로 착각하지 않음
   s.pv[p][k] = now;
   return now !== was;
 }

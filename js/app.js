@@ -147,18 +147,33 @@
 
   Net.on('open', function (code) { $('roomCode').textContent = code; $('roomStatus').textContent = '친구를 기다리는 중…'; });
   Net.on('connect', function () {
+    if (rejoinT) { clearTimeout(rejoinT); rejoinT = null; toast('다시 연결됐어요! 방장이 시작하면 이어서 해요', 3000); }
     if (mode === 'host') { hostRoomView(); Net.send({ t: 'hi', g: G ? G.id : null }); SFX.play('score'); }
     else { modal('joinModal', false); guestRoomView(); Net.send({ t: 'me', c: myChar }); SFX.play('score'); }
   });
   Net.on('error', function (t) {
+    if (rejoinT) return; // 다시 잇는 중에는 조용히 재시도
     if (mode === 'guest' && !Net.connected) { $('joinStatus').textContent = t; return; }
     if (inRoom) { $('roomStatus').textContent = t; }
     toast(t, 4000);
   });
+  // 연결이 잠깐 끊겨도 바로 나가지 않고 다시 이어 봄 (참가자가 같은 방 코드로 다시 들어감)
+  var rejoinT = null, rejoinTries = 0;
   Net.on('close', function () {
     if (!inRoom) return;
-    leaveOnline('친구와 연결이 끊겼어요');
+    stopMatch(); modal('result', false);
+    if (rejoinT) clearTimeout(rejoinT);
+    rejoinT = setTimeout(function () { rejoinT = null; if (inRoom && !Net.connected) leaveOnline('친구와 연결이 끊겼어요'); }, 20000);
+    if (mode === 'host') { hostRoomView(); $('roomStatus').textContent = '연결이 끊겼어요. 친구가 다시 들어오길 기다리는 중…'; toast('연결이 끊겨서 다시 잇는 중이에요', 3000); }
+    else { show('room'); $('roomStatus').textContent = '다시 연결하는 중…'; toast('연결이 끊겨서 다시 잇는 중이에요', 3000); rejoinTries = 0; tryRejoin(); }
   });
+  function tryRejoin() {
+    if (!inRoom || Net.connected || mode !== 'guest') return;
+    rejoinTries++; Net.join(Net.code);
+    setTimeout(function () { if (inRoom && !Net.connected && rejoinTries < 4 && rejoinT) tryRejoin(); }, 4500);
+  }
+  // 결과 화면·대기실에서도 연결이 잠들지 않게 살짝 신호를 주고받음
+  setInterval(function () { if (inRoom && Net.connected && !running) Net.send({ t: 'ka' }); }, 2000);
   Net.on('data', function (d) {
     if (!d || !d.t) return;
     switch (d.t) {
@@ -377,7 +392,7 @@
   };
   // 안드로이드 앱의 뒤로 가기 버튼
   window.__appBack = function () {
-    if ($('result').classList.contains('on')) { $('resHome').click(); return true; }
+    if ($('result').classList.contains('on')) { if ((mode === 'host' || mode === 'guest') && !confirm('방에서 나갈까요?')) return true; $('resHome').click(); return true; }
     var m = document.querySelector('.modal.on'); if (m) { modal(m.id, false); return true; }
     if ($('play').classList.contains('on')) { $('btnQuit').click(); return true; }
     if ($('room').classList.contains('on')) { leaveOnline(); return true; }
