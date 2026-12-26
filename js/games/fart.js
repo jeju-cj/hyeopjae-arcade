@@ -72,7 +72,7 @@
   }
   function crash(s, o, why) {
     if (o.dead > 0 || o.inv > 0) return;
-    o.dead = 1.6; ev(s, 'splat'); s.shake = 0.25;
+    o.dead = 1.6; ev(s, 'splat'); s.shake = 0.25; impact(s, wx(o.x), wy(o.y), 1.3, '#ff7a5a');
     s.fx.push({ k: 'boom', x: o.x, y: o.y, t: 0.6 });
     if (o.fl > 0) { // 깃발 하나를 떨어뜨림: 먼 곳에 다시 생김
       o.fl--; var spot = farSpot(s, o.x, o.y); s.flags.push({ x: spot[0], y: spot[1], drop: 1 });
@@ -162,7 +162,7 @@
       });
       // 연기에 닿으면 멈춤
       var ex = Math.round(e.x), ey = Math.round(e.y);
-      if (s.puffs.some(function (q) { return q.x === ex && q.y === ey; })) { e.stun = 3; s.fx.push({ k: 'txt', x: e.x, y: e.y, t: 1, txt: '콜록!' }); ev(s, 'hit'); }
+      if (s.puffs.some(function (q) { return q.x === ex && q.y === ey; })) { e.stun = 3; s.fx.push({ k: 'txt', x: e.x, y: e.y, t: 1, txt: '콜록!' }); ev(s, 'hit'); impact(s, wx(e.x), wy(e.y), 0.9, '#cfe4a2'); }
       s.cars.forEach(function (o) { if (o.dead <= 0 && e.stun <= 0 && Math.abs(o.x - e.x) + Math.abs(o.y - e.y) < 0.75) crash(s, o, '쾅!'); });
     });
     // 상대 연기에 닿으면 빙글
@@ -283,6 +283,7 @@
       if (f.k === 'boom') { var e = 0.6 - f.t; ctx.fillStyle = 'rgba(255,170,60,' + f.t * 1.6 + ')'; for (var q = 0; q < 8; q++) { var a = q * 0.785; ctx.fillRect(Math.round(wx(f.x) + Math.cos(a) * e * 60 - 4), Math.round(wy(f.y) + Math.sin(a) * e * 60 - 4), 8, 8); } }
       if (f.k === 'bbung') { ctx.fillStyle = 'rgba(180,212,138,' + f.t + ')'; ctx.fillRect(Math.round(wx(f.x) - 6), Math.round(wy(f.y) - 6), 12, 12); }
     });
+    drawImpacts(ctx, s);
     ctx.restore();
   }
   function render(ctx, s, view) {

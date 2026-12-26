@@ -52,24 +52,30 @@ var SFX = {
     src.buffer = buf; g.gain.value = vol || 0.2;
     src.connect(g); g.connect(c.destination); src.start();
   },
+  thump: function (f, d, vol) { this.tone(f || 110, d || 0.09, 'sine', vol || 0.3, 0.4); }, // 낮게 쿵 (타격의 무게)
   play: function (name) {
     switch (name) {
-      case 'hit': this.tone(520, 0.08, 'square', 0.1, 1.6); break;
-      case 'spike': this.tone(880, 0.12, 'sawtooth', 0.12, 0.4); this.noise(0.08, 0.12); break;
+      case 'btn': this.tone(1800, 0.018, 'square', 0.05, 0.5); this.thump(160, 0.04, 0.12); break; // 버튼 딸깍
+      case 'btn2': this.tone(1500, 0.015, 'square', 0.04, 0.6); break;
+      case 'tick': this.tone(2400, 0.01, 'square', 0.025); break; // 레버 딸깍
+      case 'hit': this.noise(0.03, 0.18); this.thump(150, 0.07, 0.25); this.tone(520, 0.08, 'square', 0.08, 1.6); break;
+      case 'spike': this.noise(0.1, 0.3); this.thump(90, 0.16, 0.4); this.tone(880, 0.12, 'sawtooth', 0.12, 0.4); break;
       case 'jump': this.tone(300, 0.12, 'triangle', 0.12, 2); break;
       case 'score': this.tone(660, 0.1, 'square', 0.1); this.tone(990, 0.18, 'square', 0.08); break;
-      case 'lose': this.tone(300, 0.25, 'triangle', 0.12, 0.5); break;
+      case 'lose': this.thump(90, 0.25, 0.35); this.tone(300, 0.25, 'triangle', 0.12, 0.5); break;
       case 'throw': this.tone(700, 0.07, 'triangle', 0.08, 0.6); break;
-      case 'splat': this.noise(0.12, 0.18); break;
+      case 'splat': this.noise(0.12, 0.22); this.thump(120, 0.1, 0.25); break;
       case 'pop': this.tone(900, 0.06, 'sine', 0.14, 0.3); break;
       case 'bubble': this.tone(420, 0.1, 'sine', 0.1, 1.8); break;
       case 'trap': this.tone(500, 0.2, 'sine', 0.1, 2.2); break;
-      case 'puck': this.tone(240, 0.05, 'square', 0.12, 1.3); break;
+      case 'puck': this.noise(0.02, 0.15); this.tone(240, 0.05, 'square', 0.12, 1.3); break;
       case 'wall': this.tone(180, 0.04, 'square', 0.07); break;
-      case 'goal': this.tone(523, 0.12, 'square', 0.1); this.tone(784, 0.25, 'square', 0.08); break;
+      case 'goal': this.thump(80, 0.2, 0.4); this.noise(0.15, 0.2); this.tone(523, 0.12, 'square', 0.1); this.tone(784, 0.25, 'square', 0.08); break;
       case 'drop': this.tone(200, 0.06, 'triangle', 0.12); break;
-      case 'boom': this.noise(0.35, 0.28); this.tone(90, 0.3, 'sawtooth', 0.12, 0.5); break;
+      case 'boom': this.noise(0.35, 0.3); this.thump(70, 0.3, 0.45); this.tone(90, 0.3, 'sawtooth', 0.12, 0.5); break;
       case 'item': this.tone(700, 0.08, 'square', 0.08, 1.5); break;
+      case 'coin': this.tone(988, 0.05, 'square', 0.08); setTimeout(function () { SFX.tone(1319, 0.12, 'square', 0.08); }, 50); break;
+      case 'power': [440, 554, 659, 880].forEach(function (f, i) { setTimeout(function () { SFX.tone(f, 0.08, 'square', 0.07); }, i * 45); }); break;
       case 'move': this.tone(400, 0.02, 'square', 0.04); break;
       case 'rot': this.tone(600, 0.03, 'square', 0.05); break;
       case 'line': this.tone(660, 0.08, 'square', 0.1, 1.5); break;
@@ -250,4 +256,33 @@ function banner(ctx, s, sub) {
   txtOutline(ctx, s, W / 2, H / 2 - (sub ? 12 : 0), 52, '#ffd24a');
   if (sub) txt(ctx, sub, W / 2, H / 2 + 36, 20, '#fff', 'center', false);
   ctx.restore();
+}
+
+// ---------- 타격 순간 별빛 (오락실식 히트 스파크) ----------
+// impact(s, x, y, 크기, 색): 맞은 자리에 하얀 별·고리·불꽃 조각이 0.35초 동안 터짐. drawImpacts(ctx, s)로 그림
+function impact(s, x, y, k, col) {
+  var a = s.imp || (s.imp = []);
+  a.push([Math.round(x), Math.round(y), s.t, k || 1, col || '#ffe08a']);
+  while (a.length && (a.length > 10 || s.t - a[0][2] > 0.4)) a.shift();
+}
+function drawImpacts(ctx, s) {
+  if (!s.imp) return;
+  for (var i = 0; i < s.imp.length; i++) {
+    var q = s.imp[i], age = (s.t - q[2]) / 0.35;
+    if (age < 0 || age >= 1) continue;
+    var x = q[0], y = q[1], k = q[3], e = 1 - age, R = (18 + 26 * age) * k;
+    ctx.save(); ctx.translate(x, y);
+    // 고리
+    ctx.strokeStyle = 'rgba(255,255,255,' + e + ')'; ctx.lineWidth = 3 * e + 1; ctx.beginPath(); ctx.arc(0, 0, R, 0, 7); ctx.stroke();
+    // 별: 긴 빛 4개 + 짧은 빛 4개 (처음엔 크고 빠르게 줄어듦)
+    var L = 30 * k * (age < 0.25 ? 1 : e * 1.2), w = Math.max(2, 6 * k * e);
+    ctx.fillStyle = 'rgba(255,255,255,' + Math.min(1, e * 1.5) + ')';
+    ctx.fillRect(-w / 2, -L, w, L * 2); ctx.fillRect(-L, -w / 2, L * 2, w);
+    ctx.rotate(Math.PI / 4); ctx.fillStyle = q[4]; ctx.fillRect(-w / 3, -L * 0.6, w * 0.66, L * 1.2); ctx.fillRect(-L * 0.6, -w / 3, L * 1.2, w * 0.66);
+    ctx.rotate(-Math.PI / 4);
+    // 조각
+    ctx.fillStyle = q[4];
+    for (var j = 0; j < 8; j++) { var an = j * 0.785 + q[2] * 3, d = R * 1.15; ctx.fillRect(Math.round(Math.cos(an) * d) - 2, Math.round(Math.sin(an) * d) - 2, 4 * e + 1, 4 * e + 1); }
+    ctx.restore();
+  }
 }

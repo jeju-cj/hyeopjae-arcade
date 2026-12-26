@@ -63,7 +63,7 @@
       var tg = s.pl[1 - b.owner];
       if (!dead && dist(b.x, b.y, tg.x, tg.y) < PR + BALLR && tg.inv <= 0) {
         tg.hp--; s.shake = 0.22; tg.stun = 0.35; tg.vx = b.vx * 0.25; tg.vy = b.vy * 0.25; tg.inv = 0.4; tg.charging = false; tg.charge = 0;
-        dead = true; splat(s, b.x, b.y); ev(s, 'score');
+        dead = true; splat(s, b.x, b.y); ev(s, 'score'); impact(s, b.x, b.y, 1.2, '#bfe6ff');
         if (tg.hp <= 0) { s.over = b.owner; s.msg = CHAR[b.owner].name + ' 승리!'; ev(s, 'win'); }
       }
       if (dead) s.balls.splice(k, 1);
@@ -161,6 +161,7 @@
     if (s.shake > 0) ctx.translate(Math.sin(s.t * 90) * 7 * s.shake / 0.22, Math.cos(s.t * 73) * 4 * s.shake / 0.22);
     if (view.mirror) { ctx.translate(W, 0); ctx.scale(-1, 1); }
     drawWorld(ctx, s, view);
+    drawImpacts(ctx, s);
     ctx.restore();
     scoreHud(ctx, view, s.pl[0].hp, s.pl[1].hp, '남은 하트');
     if (s.start > 0 && s.over < -1) banner(ctx, '눈싸움 시작!', '누르고 있다가 떼면 던져요');

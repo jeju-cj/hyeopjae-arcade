@@ -97,14 +97,14 @@
       b.vx = b.x < NETX ? v[0] : -v[0];
       b.vy = v[1]; b.kind = o.hk || 'n';
       b.pw = 1; s.flash = 0.16; s.shake = 0.16; s.stop = 0.06; s.hitFx = { x: b.x, y: b.y, t: 0.3 };
-      ev(s, 'spike');
+      ev(s, 'spike'); impact(s, sx(b.x), sy(b.y), 1.4, '#ff9a2a');
     } else {
       // 몸에 맞으면: 맞은 자리가 가운데에서 멀수록 옆으로 세게
       var ax = Math.floor(Math.abs(dx) / 3);
       if (ax === 0) ax = Math.floor(rnd(s) * 3) - 1; else ax = dx < 0 ? -ax : ax;
       b.vx = ax;
       b.vy = Math.min(-Math.abs(b.vy), -15);
-      b.pw = 0; ev(s, 'hit');
+      b.pw = 0; ev(s, 'hit'); impact(s, sx(b.x), sy(b.y), 0.7);
     }
   }
   function tick(s, inp) {
@@ -267,6 +267,7 @@
       var hf = s.hitFx, hx = sx(hf.x), hy = sy(hf.y), rr2 = (0.3 - hf.t) * 220 + 20, al = hf.t * 3;
       for (var sp = 0; sp < 12; sp++) { var an2 = sp * Math.PI / 6, d2 = rr2 * (sp % 2 ? 0.7 : 1); ctx.fillStyle = sp % 2 ? 'rgba(255,255,255,' + al + ')' : 'rgba(255,220,80,' + al + ')'; ctx.fillRect(Math.round((hx + Math.cos(an2) * d2) / U) * U, Math.round((hy + Math.sin(an2) * d2) / U) * U, U * 2, U * 2); }
     }
+    drawImpacts(ctx, s);
     if (s.flash > 0) { ctx.fillStyle = 'rgba(255,255,255,' + s.flash * 1.4 + ')'; ctx.fillRect(0, 0, W, H); }
   }
   function render(ctx, s, view) {

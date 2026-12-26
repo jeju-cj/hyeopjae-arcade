@@ -108,7 +108,7 @@
         var ty2 = clamp((TY0 + TY1) / 2 + o2.aimY * 130 + (b.y - (TY0 + TY1) / 2) * 0.3, TY0 + 18, TY1 - 18) + (good ? 0 : (tm - 0.35) * 110 * (rr > 0.5 ? 1 : -1));
         b.z = Math.max(b.z, 18);
         shoot(s, rcv, tx2, ty2, speed); b.pw = high && good ? 1 : 0; s.rally++; o2.sw = 0;
-        if (b.pw) { s.shake = 0.15; s.fx.push({ k: 'smash', x: b.x, y: b.y - b.z * 0.6, t: 0.3 }); ev(s, 'spike'); } else ev(s, good ? 'hit' : 'puck');
+        if (b.pw) { s.shake = 0.15; s.fx.push({ k: 'smash', x: b.x, y: b.y - b.z * 0.6, t: 0.3 }); ev(s, 'spike'); impact(s, b.x, b.y - b.z * 0.6, 1.3, '#ff9a2a'); } else { ev(s, good ? 'hit' : 'puck'); impact(s, b.x, b.y - b.z * 0.6, good ? 0.8 : 0.5); }
         if (good) s.fx.push({ k: 'txt', x: o2.x, y: o2.y - 60, t: 0.6, txt: b.pw ? '강타!' : '좋아요' });
       }
     }
@@ -159,6 +159,7 @@
     var bs2 = 18 + Math.min(10, b.z * 0.08);
     PIX.blit(ctx, ballSpr(), Math.round(b.x - bs2 / 2), Math.round(b.y - b.z * 0.6 - bs2 / 2), bs2, bs2);
     s.fx.forEach(function (f) { if (f.k === 'smash') { ctx.fillStyle = 'rgba(255,230,120,' + f.t * 3 + ')'; for (var k = 0; k < 8; k++) { var a = k * 0.785, r = (0.3 - f.t) * 200 + 10; ctx.fillRect(Math.round(f.x + Math.cos(a) * r), Math.round(f.y + Math.sin(a) * r), 8, 8); } } });
+    drawImpacts(ctx, s);
     ctx.restore();
     s.fx.forEach(function (f) { if (f.k === 'txt') { var x = view.mirror ? W - f.x : f.x; txtOutline(ctx, f.txt, x, f.y - (0.6 - f.t) * 30, 18, '#ffe08a'); } });
     scoreHud(ctx, view, s.sc[0], s.sc[1], (s.sc[0] >= 10 && s.sc[1] >= 10 ? '듀스 · 2점 차' : WIN + '점 먼저') + ' · 서브 ' + CHAR[s.server].name);

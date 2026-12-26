@@ -46,7 +46,7 @@
       if (k.x > R - KR && !inGoal) { k.x = R - KR; k.vx = -Math.abs(k.vx) * 0.92; ev(s, 'wall'); }
       if (k.x < L - KR || k.x > R + KR) {
         var scorer = k.x < W / 2 ? 1 : 0;
-        s.sc[scorer]++; s.flash = 0.6; s.shake = 0.3; s.lastGoal = scorer; ev(s, 'goal');
+        s.sc[scorer]++; s.flash = 0.6; s.shake = 0.3; s.lastGoal = scorer; ev(s, 'goal'); impact(s, k.x, k.y, 2.2, '#ff7a5a');
         if (s.sc[scorer] >= GOAL) { s.over = scorer; s.msg = CHAR[scorer].name + ' 승리!'; ev(s, 'win'); return; }
         reset(s, scorer); return;
       }
@@ -56,7 +56,7 @@
           var ux2 = dx / dd2, uy2 = dy / dd2;
           k.x = d2.x + ux2 * (PR + KR); k.y = d2.y + uy2 * (PR + KR);
           var rvx = k.vx - d2.vx, rvy = k.vy - d2.vy, vn = rvx * ux2 + rvy * uy2;
-          if (vn < 0) { k.vx -= 1.9 * vn * ux2; k.vy -= 1.9 * vn * uy2; ev(s, 'puck'); if (-vn > 500) { s.hitT = 0.18; s.hitX = d2.x + ux2 * PR; s.hitY = d2.y + uy2 * PR; } }
+          if (vn < 0) { k.vx -= 1.9 * vn * ux2; k.vy -= 1.9 * vn * uy2; ev(s, -vn > 500 ? 'hit' : 'puck'); impact(s, d2.x + ux2 * PR, d2.y + uy2 * PR, -vn > 500 ? 1.1 : 0.5); if (-vn > 500) { s.hitT = 0.18; s.hitX = d2.x + ux2 * PR; s.hitY = d2.y + uy2 * PR; } }
           // 채가 공을 벽에 끼우면 밀어냄
           if (k.y < T + KR) k.y = T + KR; if (k.y > B - KR) k.y = B - KR;
         }
@@ -110,8 +110,10 @@
     if (s.hitT > 0) { // 세게 맞으면 불꽃
       ctx.strokeStyle = 'rgba(255,230,120,' + s.hitT * 5 + ')'; ctx.lineWidth = 4;
       ctx.fillStyle = 'rgba(255,240,140,' + Math.min(1, s.hitT * 6) + ')';
+      void 0;
       for (var sp = 0; sp < 8; sp++) { var an = sp * 0.785, rr = 16 + (0.18 - s.hitT) * 160; ctx.fillRect(Math.round((s.hitX + Math.cos(an) * rr) / U) * U, Math.round((s.hitY + Math.sin(an) * rr) / U) * U, U * 2, U * 2); }
     }
+    drawImpacts(ctx, s);
     ctx.restore();
   }
   function render(ctx, s, view) {

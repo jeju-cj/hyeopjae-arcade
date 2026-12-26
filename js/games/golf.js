@@ -116,7 +116,7 @@
   function shoot(s, p, vx, vy) {
     var b = s.ball[p]; b.last = { x: b.x, y: b.y }; b.vx = vx; b.vy = vy; s.str[p]++; s.shotN++;
     s.ph = 'roll'; s.rollT = 0; s.hist = []; s.swing = { p: p, t: 0.35 };
-    var pw = Math.sqrt(vx * vx + vy * vy) / MAXV; ev(s, pw > 0.75 ? 'spike' : 'hit');
+    var pw = Math.sqrt(vx * vx + vy * vy) / MAXV; ev(s, pw > 0.75 ? 'spike' : 'hit'); impact(s, b.x, b.y, 0.4 + pw * 0.8);
   }
   function aimInput(s, p, inp) {
     var down = inp.tp && !s.tpw[p], up = !inp.tp && s.tpw[p];
@@ -159,7 +159,7 @@
         var res = null, h = DT / SUB;
         for (var k = 0; k < SUB && !res; k++) { var r = move(H0, b, s.t - DT + k * h, h); if (r === 'cup' || r === 'water') res = r; else if (r) { if (r === 'bump') ev(s, 'wall'); } }
         if (res === 'cup') {
-          b.vx = b.vy = 0; b.x = H0.cup[0]; b.y = H0.cup[1]; b.sink = 0.6; s.done[q] = true;
+          b.vx = b.vy = 0; b.x = H0.cup[0]; b.y = H0.cup[1]; b.sink = 0.6; s.done[q] = true; impact(s, H0.cup[0], H0.cup[1], 1.4, '#ffd24a');
           var rel = s.str[q] - H0.par, word = s.str[q] === 1 ? '홀인원!' : rel <= -2 ? '이글!' : rel === -1 ? '버디!' : rel === 0 ? '파' : rel === 1 ? '보기' : '+' + rel;
           s.fx.push({ k: 'txt', x: H0.cup[0], y: H0.cup[1] - 30, t: 1.4, txt: word, big: rel < 0 });
           if (rel < 0) for (var c = 0; c < 18; c++) s.fx.push({ k: 'conf', x: H0.cup[0], y: H0.cup[1], vx: Math.cos(c) * (80 + c * 9), vy: -120 - (c % 5) * 40, col: ['#ffd24a', '#ff7a5a', '#7ad0ff', '#9be07a'][c % 4], t: 1.2 });
@@ -292,6 +292,7 @@
         var by0 = Math.round(b.y - 30 + (diry < -0.5 ? 50 : 0)); ctx.fillStyle = 'rgba(0,0,0,0.45)'; ctx.fillRect(Math.round(b.x - 30), by0, 60, 8); ctx.fillStyle = col; ctx.fillRect(Math.round(b.x - 29), by0 + 1, Math.round(58 * pw), 6);
       }
     }
+    drawImpacts(ctx, s);
     // 효과
     s.fx.forEach(function (f) {
       if (f.k === 'splash') { var e = 0.8 - f.t; ctx.fillStyle = 'rgba(200,240,255,' + f.t + ')'; for (var k = 0; k < 8; k++) { var ang = k * 0.785; ctx.fillRect(Math.round(f.x + Math.cos(ang) * e * 50 - 3), Math.round(f.y + Math.sin(ang) * e * 30 - e * 40 * Math.sin(e * 4) - 3), 6, 6); } }

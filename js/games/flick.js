@@ -66,7 +66,7 @@
           var nx = dx / d, ny = dy / d, ov = SR * 2 - d;
           a.x -= nx * ov / 2; a.y -= ny * ov / 2; b.x += nx * ov / 2; b.y += ny * ov / 2;
           var rv = (b.vx - a.vx) * nx + (b.vy - a.vy) * ny;
-          if (rv < 0) { var imp = -rv * 0.96; a.vx -= imp * nx; a.vy -= imp * ny; b.vx += imp * nx; b.vy += imp * ny; if (-rv > 120) ev(s, 'puck'); }
+          if (rv < 0) { var imp = -rv * 0.96; a.vx -= imp * nx; a.vy -= imp * ny; b.vx += imp * nx; b.vy += imp * ny; if (-rv > 120) { ev(s, -rv > 500 ? 'hit' : 'puck'); impact(s, (a.x + b.x) / 2, (a.y + b.y) / 2, -rv > 500 ? 1.2 : 0.6); } }
         }
       }
     }
@@ -159,6 +159,7 @@
     });
   }
   function renderRest(ctx, s, view) {
+    drawImpacts(ctx, s);
     // 조준
     for (var q3 = 0; q3 < 2; q3++) {
       var a = s.aim[q3]; if (!a) continue;

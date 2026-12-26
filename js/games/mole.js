@@ -48,7 +48,7 @@
           mo.hit = mo.t; var pts = KIND[mo.k].pts;
           if (mo.k === 'b') { bd.combo = 0; bd.stuck = 0.6; ev(s, 'lose'); }
           else {
-            bd.combo++; bd.hits++; if (bd.combo % 5 === 0) pts += 1; ev(s, mo.k === 'g' ? 'score' : 'hit');
+            bd.combo++; bd.hits++; if (bd.combo % 5 === 0) pts += 1; ev(s, mo.k === 'g' ? 'score' : 'hit'); var hc = holeXY(p, hitH); impact(s, hc.x, hc.y - HR * 0.6, mo.k === 'g' ? 1.3 : 0.9, mo.k === 'g' ? '#ffd24a' : '#ffffff');
             if (mo.k === 'm') { var o = s.b[1 - p], pick = [0, 1, 2, 3, 4, 5, 6, 7, 8].sort(function () { return rnd(s) - 0.5; }).slice(0, 3); pick.forEach(function (hh) { o.mud.push({ h: hh, t: 2.6 }); }); s.fx.push({ p: 1 - p, x: BX[1 - p] + BW / 2, y: 140, t: 1, txt: '진흙 날아옴!', c: '#c08a5a' }); }
           }
           if (s.time <= FEVER) pts *= 2;
@@ -126,6 +126,7 @@
   function render(ctx, s, view) {
     ctx.fillStyle = '#2b3a1f'; ctx.fillRect(0, 0, W, H);
     drawBoard(ctx, s, 0, view); drawBoard(ctx, s, 1, view);
+    drawImpacts(ctx, s);
     var fv = s.time <= FEVER && s.over < -1;
     if (fv) txt(ctx, '점수 2배!', W / 2, 60, 13, '#ffd24a');
     if (s.feverMsg > 0 && s.over < -1) banner(ctx, '마지막 15초!', '두더지가 빨라지고 점수 2배');

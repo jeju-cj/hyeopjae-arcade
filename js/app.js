@@ -261,18 +261,44 @@
     return aiQ.length > d ? aiQ.shift() : aiQ[0];
   }
   // 소리 + (게임이 정해 둔) 화면 흔들림 + 짧은 진동
-  var BUZZ = { boom: 30, goal: 25, score: 18, lose: 40, spike: 15, tetra: 25, garbage: 20 }, appShake = 0;
+  // 타격감 (오락실 게임처럼): 맞는 순간 잠깐 멈춤(히트스톱), 화면 번쩍임, 확대 펀치, 집중선, 흔들림, 진동
+  var BUZZ = { boom: 34, goal: [20, 30, 40], score: 18, lose: [40, 30, 60], spike: 22, tetra: [25, 20, 35], garbage: 20, hit: 10, splat: 16, wall: 6, item: 12, pop: 8, puck: 9, coin: 10, power: [15, 20, 15], win: [30, 40, 30, 40, 80] }, appShake = 0;
+  var STOP = { spike: 5, boom: 4, goal: 7, tetra: 6, lose: 8, splat: 3, hit: 2, score: 3 }; // 멈출 틱 수
+  var FLASH = { spike: 0.18, boom: 0.28, goal: 0.35, tetra: 0.3, lose: 0.32, win: 0.4, power: 0.15 };
+  var PUNCH = { spike: 0.035, boom: 0.03, goal: 0.045, tetra: 0.03, lose: 0.04, win: 0.03 };
+  var LINES = { spike: 0.35, goal: 0.55, tetra: 0.45, win: 0.7, lose: 0.45, boom: 0.3 };
+  var SHAKE0 = { boom: 6, goal: 7, spike: 4, lose: 8, tetra: 6, splat: 3, hit: 1.5, garbage: 4 };
+  var hitStop = 0, stopCd = 0, flashA = 0, flashC = '255,255,255', punch = 0, linesT = 0;
   function playEv(st) {
     if (st.ev && st.ev.length) {
       st.ev.forEach(function (e) {
         SFX.play(e);
-        if (G && G.shakeOn && G.shakeOn[e]) appShake = Math.max(appShake, G.shakeOn[e]);
+        var sh = G && G.shakeOn && G.shakeOn[e] != null ? G.shakeOn[e] : SHAKE0[e];
+        if (sh) appShake = Math.max(appShake, sh);
         if (BUZZ[e] && navigator.vibrate) { try { navigator.vibrate(BUZZ[e]); } catch (er) { } }
+        if (G && G.calm && G.calm.indexOf(e) >= 0) return; // 자주 나는 소리(비행대 격추 등)는 멈춤·번쩍임 없이
+        if ((mode === 'solo' || mode === 'local') && STOP[e] && (STOP[e] >= 6 || stopCd <= 0)) { hitStop = Math.max(hitStop, STOP[e]); stopCd = 0.35; } // 온라인은 맞춰야 해서 멈추지 않음
+        if (FLASH[e] && FLASH[e] >= flashA) { flashA = FLASH[e]; flashC = e === 'lose' ? '255,90,90' : e === 'goal' || e === 'win' || e === 'tetra' ? '255,236,170' : '255,255,255'; }
+        if (PUNCH[e]) punch = Math.max(punch, PUNCH[e]);
+        if (LINES[e]) linesT = Math.max(linesT, LINES[e]);
       });
       st.ev = [];
     }
   }
+  // 집중선 (만화·오락실식 효과선): 화면 가장자리에서 가운데로
+  function drawFx(c, w, h) {
+    if (flashA > 0.01) { c.fillStyle = 'rgba(' + flashC + ',' + flashA + ')'; c.fillRect(0, 0, w, h); }
+    if (linesT > 0) {
+      var a = Math.min(1, linesT * 2.5), cx = w / 2, cy = h / 2, R = Math.sqrt(cx * cx + cy * cy), n = 36, seed = Math.floor(performance.now() / 50);
+      c.fillStyle = 'rgba(255,255,255,' + 0.55 * a + ')';
+      for (var i = 0; i < n; i++) {
+        var an = i / n * Math.PI * 2 + ((seed * 7 + i * 13) % 10) * 0.012, inner = R * (0.62 + ((seed + i * 5) % 7) * 0.035), wd = 0.012 + ((i * 3 + seed) % 4) * 0.006;
+        c.beginPath(); c.moveTo(cx + Math.cos(an - wd) * R * 1.1, cy + Math.sin(an - wd) * R * 1.1); c.lineTo(cx + Math.cos(an) * inner, cy + Math.sin(an) * inner); c.lineTo(cx + Math.cos(an + wd) * R * 1.1, cy + Math.sin(an + wd) * R * 1.1); c.fill();
+      }
+    }
+  }
   function tick() {
+    if (hitStop > 0 && (mode === 'solo' || mode === 'local')) { hitStop--; return; }
     if (mode === 'solo') { G.step(s, [conv(Input.get(0)), aiInput()]); playEv(s); }
     else if (mode === 'local') { G.step(s, [convL(Input.get(0), 0), convL(Input.get(1), 1)]); playEv(s); }
     else if (mode === 'host') {
@@ -369,6 +395,7 @@
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.fillStyle = '#0b1020'; ctx.fillRect(0, 0, cv.width, cv.height);
     appShake = Math.max(0, appShake - 0.6);
+    flashA *= 0.82; punch *= 0.8; stopCd -= 1 / 60; linesT = Math.max(0, linesT - 1 / 60);
     var shx = appShake ? Math.sin(performance.now() * 0.09) * appShake * dpr : 0, shy = appShake ? Math.cos(performance.now() * 0.07) * appShake * 0.6 * dpr : 0;
     if (split && shared) {
       var rg2 = splitRegions();
@@ -410,11 +437,13 @@
       if (G.bands) { var cw0 = cv.width, ch0 = cv.height; ctx.fillStyle = G.bands[0]; ctx.fillRect(0, 0, cw0, ch0 / 2); ctx.fillStyle = G.bands[1]; ctx.fillRect(0, ch0 / 2, cw0, ch0 / 2); }
       ctx.setTransform(dpr * scale, 0, 0, dpr * scale, dpr * offX + shx, dpr * offY + shy);
       ctx.save(); ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.clip();
+      if (punch > 0.002) { ctx.translate(W / 2, H / 2); ctx.scale(1 + punch, 1 + punch); ctx.translate(-W / 2, -H / 2); }
       G.render(ctx, s, view);
       ctx.restore();
     }
     if ((mode === 'host' && waitingReady) || (mode === 'guest' && !gotSnap)) banner(ctx, '친구를 기다리는 중…');
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    drawFx(ctx, cv.width / dpr, cv.height / dpr);
     Input.draw(ctx);
     if (mode === 'host' || mode === 'guest') $('netInfo').textContent = lat ? '지연 ' + lat + 'ms' : '';
   }

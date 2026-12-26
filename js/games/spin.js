@@ -79,7 +79,7 @@
           a.hit = b.hit = 0.15; s.shake = Math.min(0.25, 0.06 + -rv / 4000);
           var mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
           for (var n = 0; n < 10; n++) { var an = rnd(s) * 6.28, v = 120 + rnd(s) * 260; s.sparks.push({ x: mx, y: my, vx: Math.cos(an) * v, vy: Math.sin(an) * v, t: 0.25 + rnd(s) * 0.2 }); }
-          ev(s, -rv > 350 ? 'spike' : 'puck');
+          ev(s, -rv > 350 ? 'spike' : 'puck'); impact(s, mx, my, -rv > 350 ? 1.4 : 0.7, '#ffd24a');
         }
       }
     }
@@ -140,6 +140,7 @@
     drawTop(ctx, s, 0, view); drawTop(ctx, s, 1, view);
     s.sparks.forEach(function (q) { ctx.fillStyle = 'rgba(255,' + (200 + (q.t * 100 | 0)) + ',90,' + Math.min(1, q.t * 3) + ')'; ctx.fillRect(q.x - 3, q.y - 3, 6, 6); });
     });
+    drawImpacts(ctx, s);
     ctx.restore();
     // 회전 막대 (얼마나 돌고 있는지)
     if (!view.field) {

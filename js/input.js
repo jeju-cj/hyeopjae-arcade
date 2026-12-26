@@ -104,11 +104,19 @@ var Input = (function () {
     var pt = { c: c, ox: x, oy: y, x: x, y: y };
     ptrs[e.pointerId] = pt;
     var inp = c.pl.inp;
-    if (c.type === 'btn') { inp[c.key] = true; inp[c.key + 'n']++; if (navigator.vibrate) navigator.vibrate(8); }
-    else if (c.type === 'hold') { applyHold(c.pl); }
+    if (c.type === 'btn') { inp[c.key] = true; inp[c.key + 'n']++; feel(c, 14, 'btn'); }
+    else if (c.type === 'hold') { applyHold(c.pl); feel(c, 10, 'btn2'); }
     else if (c.type === 'stick') { pt.ox = c.hx; pt.oy = c.hy; c.pl.stick = pt; stickVec(pt, inp); }
     else if (c.type === 'drag') { setDrag(c.pl, x, y); }
-    else if (c.type === 'tap') { var w = toWorld(x, y, c.pl.p); inp.tx = w.x; inp.ty = w.y; inp.an++; inp.a = true; }
+    else if (c.type === 'tap') { var w = toWorld(x, y, c.pl.p); inp.tx = w.x; inp.ty = w.y; inp.an++; inp.a = true; taps.push({ x: x, y: y, pl: c.pl, t: 0.3 }); if (navigator.vibrate) navigator.vibrate(6); }
+  }
+  // 오락실 버튼 손맛: 누르는 순간 딸깍 소리·짧은 진동·퍼지는 고리, 버튼이 쑥 들어감
+  var rings = [], taps = [];
+  function feel(c, buzz, snd) {
+    c.pt = performance.now();
+    rings.push({ c: c, t: 0.35 });
+    if (navigator.vibrate) { try { navigator.vibrate(buzz); } catch (e) { } }
+    SFX.play(snd);
   }
   function move(e) {
     var pt = ptrs[e.pointerId]; if (!pt) return;
@@ -133,6 +141,9 @@ var Input = (function () {
   function stickVec(pt, inp) {
     var dx = pt.x - pt.ox, dy = pt.y - pt.oy, rad = pt.c.rad, d = Math.sqrt(dx * dx + dy * dy);
     if (d > rad) { dx = dx / d * rad; dy = dy / d * rad; d = rad; }
+    // 레버가 새 방향(8방향)으로 넘어갈 때 딸깍 (오락실 레버의 마이크로스위치 느낌)
+    var oct = d > rad * 0.45 ? Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) & 7 : -1;
+    if (oct !== pt.oct) { if (oct >= 0) { if (navigator.vibrate) { try { navigator.vibrate(5); } catch (e) { } } SFX.play('tick'); } pt.oct = oct; }
     inp.dx = d < rad * 0.18 ? 0 : dx / rad; inp.dy = d < rad * 0.18 ? 0 : dy / rad;
   }
   function applyHold(pl) {
@@ -193,23 +204,54 @@ var Input = (function () {
       }
       if (c.type === 'stick') {
         var st = c.pl.stick, bx = st ? st.ox : c.hx, by = st ? st.oy : c.hy, rad = c.rad;
-        ctx.fillStyle = 'rgba(16,20,44,' + (st ? 0.32 : 0.18) + ')'; ctx.beginPath(); ctx.arc(bx, by, rad, 0, 7); ctx.fill();
-        ctx.strokeStyle = 'rgba(255,255,255,' + (st ? 0.6 : 0.35) + ')'; ctx.lineWidth = 2; ctx.stroke();
-        var kx = bx + inp.dx * rad, ky = by + inp.dy * rad;
-        ctx.fillStyle = 'rgba(255,255,255,' + (st ? 0.7 : 0.4) + ')'; ctx.beginPath(); ctx.arc(kx, ky, rad * 0.45, 0, 7); ctx.fill();
-        ctx.strokeStyle = 'rgba(16,20,44,0.35)'; ctx.stroke();
-        if (players.length > 1 && !c.pl.reg.side) txt(ctx, CHAR[c.pl.p].name, bx, by - rad - 12, 12, CHAR[c.pl.p].light);
+        // 받침: 어두운 원판 + 8각 테두리(레버 가이드)
+        ctx.fillStyle = 'rgba(10,12,28,' + (st ? 0.42 : 0.28) + ')'; ctx.beginPath(); ctx.arc(bx, by, rad + 6, 0, 7); ctx.fill();
+        ctx.strokeStyle = 'rgba(255,255,255,' + (st ? 0.5 : 0.28) + ')'; ctx.lineWidth = 2; ctx.beginPath();
+        for (var g8 = 0; g8 <= 8; g8++) { var ga = g8 / 8 * Math.PI * 2 + Math.PI / 8; if (g8) ctx.lineTo(bx + Math.cos(ga) * rad, by + Math.sin(ga) * rad); else ctx.moveTo(bx + Math.cos(ga) * rad, by + Math.sin(ga) * rad); }
+        ctx.stroke();
+        for (var g4 = 0; g4 < 8; g4++) { var gb = g4 / 8 * Math.PI * 2, lit = st && st.oct === g4; ctx.fillStyle = lit ? 'rgba(255,200,80,0.95)' : 'rgba(255,255,255,0.18)'; ctx.beginPath(); ctx.arc(bx + Math.cos(gb) * rad * 0.78, by + Math.sin(gb) * rad * 0.78, lit ? 4 : 2.5, 0, 7); ctx.fill(); }
+        var kx = bx + inp.dx * rad * 0.8, ky = by + inp.dy * rad * 0.8, kr = rad * 0.46;
+        // 막대(기둥)와 공 손잡이: 기울면 기둥이 보이고 그림자가 반대로
+        ctx.strokeStyle = 'rgba(30,30,40,0.85)'; ctx.lineWidth = kr * 0.45; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(bx, by); ctx.lineTo(kx, ky); ctx.stroke(); ctx.lineCap = 'butt';
+        ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.beginPath(); ctx.arc(kx + 3, ky + 5, kr, 0, 7); ctx.fill();
+        var pc = players.length > 1 ? CHAR[c.pl.p].color : '#e8433a';
+        var kg = ctx.createRadialGradient(kx - kr * 0.35, ky - kr * 0.4, kr * 0.1, kx, ky, kr);
+        kg.addColorStop(0, '#ffffff'); kg.addColorStop(0.25, st ? pc : 'rgba(230,80,70,0.75)'); kg.addColorStop(1, 'rgba(60,10,10,' + (st ? 0.95 : 0.6) + ')');
+        ctx.fillStyle = kg; ctx.beginPath(); ctx.arc(kx, ky, kr, 0, 7); ctx.fill();
+        if (players.length > 1 && !c.pl.reg.side) txt(ctx, CHAR[c.pl.p].name, bx, by - rad - 14, 12, CHAR[c.pl.p].light);
       } else if (c.type === 'btn' || c.type === 'hold') {
         var on = c.type === 'btn' ? inp[c.key] : (c.key === 'L' ? inp.dx < 0 : c.key === 'D' ? inp.dy > 0 : inp.dx > 0);
-        ctx.fillStyle = on ? 'rgba(255,190,60,0.7)' : 'rgba(16,20,44,0.38)';
-        ctx.beginPath(); ctx.arc(c.x, c.y, c.r, 0, 7); ctx.fill();
-        ctx.strokeStyle = players.length > 1 ? CHAR[c.pl.p].color : 'rgba(255,255,255,0.6)'; ctx.lineWidth = 2.5; ctx.stroke();
-        txt(ctx, c.label, c.x, c.y + 1, clamp(c.r * (c.label.length > 1 ? 0.42 : 0.62), 11, 24), 'rgba(255,255,255,0.92)');
+        var since = c.pt ? (performance.now() - c.pt) / 1000 : 9, bounce = on ? 1 : Math.max(0, 1 - since * 8); // 뗀 뒤 살짝 튀어 오름
+        var depth = Math.max(3, c.r * 0.13), off = on ? depth * 0.15 : depth * (1 - bounce * 0.6);
+        var col = players.length > 1 ? CHAR[c.pl.p].color : (c.key === 'b' ? '#3a6fd8' : '#e8433a');
+        // 받침 링 (금속 테)
+        ctx.fillStyle = 'rgba(10,12,28,0.55)'; ctx.beginPath(); ctx.arc(c.x, c.y + depth * 0.6, c.r + 4, 0, 7); ctx.fill();
+        ctx.strokeStyle = 'rgba(200,210,230,0.55)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(c.x, c.y + depth * 0.6, c.r + 4, 0, 7); ctx.stroke();
+        // 버튼 옆면 (두께)
+        ctx.fillStyle = PIXhex(col, -0.45, on ? 0.95 : 0.75); ctx.beginPath(); ctx.arc(c.x, c.y + depth * 0.6, c.r, 0, 7); ctx.fill();
+        // 윗면: 누르면 내려감
+        var ty = c.y + depth * 0.6 - (depth - off);
+        var bg = ctx.createRadialGradient(c.x - c.r * 0.3, ty - c.r * 0.35, c.r * 0.1, c.x, ty, c.r);
+        bg.addColorStop(0, on ? '#fff6d0' : PIXhex(col, 0.45, 0.85)); bg.addColorStop(0.6, PIXhex(col, on ? 0.15 : 0, on ? 0.98 : 0.8)); bg.addColorStop(1, PIXhex(col, -0.25, on ? 0.98 : 0.8));
+        ctx.fillStyle = bg; ctx.beginPath(); ctx.arc(c.x, ty, c.r * (on ? 0.96 : 1), 0, 7); ctx.fill();
+        ctx.fillStyle = 'rgba(255,255,255,' + (on ? 0.15 : 0.35) + ')'; ctx.beginPath(); ctx.ellipse(c.x - c.r * 0.2, ty - c.r * 0.45, c.r * 0.45, c.r * 0.2, -0.3, 0, 7); ctx.fill();
+        txtOutline(ctx, c.label, c.x, ty + 1, clamp(c.r * (c.label.length > 1 ? 0.42 : 0.62), 11, 24), '#ffffff');
       } else if (c.type === 'drag' && players.length > 1 && !c.pl.inp.tp && !(game.local && game.local.shared)) {
         txt(ctx, CHAR[c.pl.p].name + ' 쪽', (c.x0 + c.x1) / 2, r.h - 24, 13, 'rgba(255,255,255,0.45)');
       }
     });
     if (cur) ctx.restore();
+    // 누른 자리에서 퍼지는 고리
+    rings = rings.filter(function (q) { q.t -= 1 / 60; return q.t > 0; });
+    taps = taps.filter(function (q) { q.t -= 1 / 60; return q.t > 0; });
+    rings.concat(taps).forEach(function (q) {
+      var r = q.pl ? q.pl.reg : q.c.pl.reg, cx = q.pl ? q.x : q.c.x, cy = q.pl ? q.y : q.c.y + (q.c.r * 0.13), rr = q.pl ? 14 : q.c.r;
+      ctx.save(); if (r.rot) { ctx.translate(r.x + r.w, r.y + r.h); ctx.rotate(Math.PI); } else ctx.translate(r.x, r.y);
+      var k = 1 - q.t / (q.pl ? 0.3 : 0.35);
+      ctx.strokeStyle = 'rgba(255,230,140,' + (1 - k) + ')'; ctx.lineWidth = 4 * (1 - k) + 1; ctx.beginPath(); ctx.arc(cx, cy, rr * (1 + k * 0.8), 0, 7); ctx.stroke();
+      ctx.restore();
+    });
   }
+  function PIXhex(c, k, a) { var h = typeof PIX !== 'undefined' ? PIX.hex(c, k) : c; if (a == null || a >= 1) return h; if (h[0] === '#') { var n = parseInt(h.slice(1), 16); return 'rgba(' + (n >> 16 & 255) + ',' + (n >> 8 & 255) + ',' + (n & 255) + ',' + a + ')'; } return h.replace('rgb(', 'rgba(').replace(')', ',' + a + ')'); }
   return { setup: setup, bind: bind, get: get, draw: draw, relayout: relayout, clear: clear };
 })();

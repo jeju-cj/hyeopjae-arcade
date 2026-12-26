@@ -62,7 +62,7 @@
     if (o.y > MH + hh) o.y -= MH + h; else if (o.y < -h * 2) o.y += MH + h;
   }
   function overlap(a, aw, ah, b, bw, bh) { return Math.abs(a.x - b.x) < (aw + bw) / 2 && Math.abs(a.y - b.y) < (ah + bh) / 2; }
-  function pointsFx(s, x, y, txtv, who) { s.fx.push({ x: x, y: y, t: 1, s: txtv, who: who }); }
+  function pointsFx(s, x, y, txtv, who) { s.fx.push({ x: x, y: y, t: 1, s: txtv, who: who }); if (txtv[0] === '+') impact(s, x, y, 0.9, '#9fe0ff'); }
 
   function step(s, inp) {
     s.t += DT;
@@ -285,6 +285,7 @@
       ctx.fillRect(Math.round(b.x - r * 0.8), Math.round(b.y - r * 0.8), r * 1.6, r * 1.6);
       PIX.blit(ctx, bubSpr(rim, flick ? 1 : 0), Math.round(b.x - r - wob), Math.round(b.y - r + wob), (r + wob) * 2, (r - wob) * 2);
     });
+    drawImpacts(ctx, s);
     s.fx.forEach(function (f) { txtOutline(ctx, f.s, f.x, f.y, 18, f.s[0] === '-' ? '#ff6b6b' : CHAR[f.who].light, '#0b1430'); });
     // 점수판
     var l = view.swap ? 1 : 0;
