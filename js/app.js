@@ -489,5 +489,16 @@
   // ?room=1234 링크로 들어오면 바로 코드 넣기
   var m = /[?&]room=(\d{4})/.exec(location.search);
   if (m) { $('joinCode').value = m[1]; modal('joinModal', true); $('joinStatus').textContent = '들어가기를 누르세요'; }
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(function () { });
+  // 새 버전이 올라오면 바로 받아서 다시 불러옴 (앱을 다시 설치할 필요 없음)
+  if ('serviceWorker' in navigator) {
+    var hadCtrl = !!navigator.serviceWorker.controller, reloaded = false;
+    navigator.serviceWorker.addEventListener('controllerchange', function () {
+      if (!hadCtrl || reloaded) { hadCtrl = true; return; }
+      reloaded = true; toast('새 버전 받는 중…', 1500); setTimeout(function () { location.reload(); }, 400);
+    });
+    navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(function (reg) {
+      reg.update().catch(function () { });
+      document.addEventListener('visibilitychange', function () { if (!document.hidden) reg.update().catch(function () { }); });
+    }).catch(function () { });
+  }
 })();
