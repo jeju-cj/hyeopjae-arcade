@@ -107,13 +107,16 @@
     boom(s, e.x, e.y, RAD[e.k] / 18);
     // 아이템
     var r = rnd(s);
-    if (e.k === 'heavy' || e.k === 'mid') { drop(s, e.x - 14, e.y, 'P'); var r3 = rnd(s); drop(s, e.x + 14, e.y, r3 < 0.35 ? 'B' : r3 < 0.6 ? 'S' : 'M'); }
-    else if (e.k === 'boat') drop(s, e.x, e.y, r < 0.35 ? 'P' : r < 0.45 ? 'S' : 'M');
-    else if (r < 0.09) drop(s, e.x, e.y, 'P'); else if (r < 0.22) drop(s, e.x, e.y, 'M');
-    if (e.k === 'mid' || e.k === 'boss') { s.bossOn = 0; s.eb = []; s.flash = 0.6; for (var i = 0; i < 6; i++) drop(s, e.x + (i - 2.5) * 30, e.y + (i % 2) * 20, 'M'); }
+    if (e.k === 'heavy' || e.k === 'mid') { drop(s, e.x - 14, e.y, 'P'); var r3 = rnd(s); drop(s, e.x + 14, e.y, r3 < 0.35 ? 'B' : r3 < 0.6 ? 'S' : 'M', by); }
+    else if (e.k === 'boat') drop(s, e.x, e.y, r < 0.35 ? 'P' : r < 0.45 ? 'S' : 'M', by);
+    else if (r < 0.09) drop(s, e.x, e.y, 'P'); else if (r < 0.3) drop(s, e.x, e.y, 'M', by);
+    if (e.k === 'mid' || e.k === 'boss') { s.bossOn = 0; s.eb = []; s.flash = 0.6; for (var i = 0; i < 6; i++) drop(s, e.x + (i - 2.5) * 30, e.y + (i % 2) * 20, 'M', -1); }
     if (e.k === 'boss') { s.clear = 3.5; ev(s, 'win'); } else ev(s, e.k === 'mid' ? 'tetra' : 'boom');
   }
-  function drop(s, x, y, k) { s.it.push({ x: x, y: y, k: k, vx: (rnd(s) - 0.5) * 80, t: 0 }); }
+  function drop(s, x, y, k, by) { s.it.push({ x: x, y: y, k: k, vx: (rnd(s) - 0.5) * 80, t: 0, by: by == null ? -1 : by, ph: rnd(s) * 1.6 }); }
+  // 귤 동전(메달): 연달아 먹을수록 값이 오르고(원작처럼), 반짝일 때 먹으면 두 배. 내가 떨군 동전을 놓치거나 격추되면 처음 값으로
+  var MEDAL = [200, 400, 800, 1200, 2000, 3000];
+  function shiny(it) { return (it.t + it.ph) % 1.6 < 0.35; }
   function boom(s, x, y, sz) {
     if (s.fx.length < 70) s.fx.push({ x: x, y: y, t: 0, sz: sz });
     // 불꽃 파편 (크기만큼 많이)
@@ -124,7 +127,7 @@
 
   function stepPlayer(s, p, inp) {
     var o = s.pl[p];
-    var bombP = pressed(s, p, inp, 'b'); pressed(s, p, inp, 'a');
+    var bombP = pressed(s, p, inp, 'b'), chgP = pressed(s, p, inp, 'a');
     o.inv = Math.max(0, o.inv - DT); o.bombT = Math.max(0, o.bombT - DT);
     if (!o.alive) {
       if (o.lives > 0) { o.dead -= DT; if (o.dead <= 0) { o.alive = true; o.x = p ? 620 : 340; o.y = 560; o.inv = 3; o.anc = null; } }
@@ -185,6 +188,16 @@
         boom(s, nx, ny, 3); s.rings.push({ x: nx, y: ny, t: 0, r: 170, c: 2 }); ev(s, 'boom');
       }
     }
+    // 모아 쏘기 (원작의 차지 샷): 쏘는 동안·맞힐 때 게이지가 3칸까지 차고, 누르면 모은 만큼 센 공격
+    if (s.start <= 0) o.chg = Math.min(300, (o.chg || 0) + DT * 9);
+    if (chgP && o.chg >= 100) chargeShot(s, p, o);
+    if (o.storm > 0) {
+      o.storm -= DT;
+      var sdm = (1 + (o.lv - 1) * 0.1) * 75 * DT;
+      s.en.forEach(function (e7) { if (e7.y < o.y && e7.y > -30 && Math.abs(e7.x - o.x) < 70 + RAD[e7.k]) { e7.hp -= sdm; e7.hit = 0.06; e7.lastHit = p; } });
+      s.eb = s.eb.filter(function (b7) { return !(b7[1] < o.y + 20 && Math.abs(b7[0] - o.x) < 80); });
+      if (Math.floor(o.storm * 20) % 3 === 0) boom(s, o.x + (rnd(s) - 0.5) * 110, o.y - 80 - rnd(s) * 360, 0.8);
+    }
     if (bombP && o.bombs > 0 && o.bombT <= 0) {
       o.bombs--; o.bombT = 2.2; o.inv = Math.max(o.inv, 2.4); s.flash = 0.5;
       s.eb = []; ev(s, 'boom');
@@ -192,6 +205,15 @@
       for (var b = 0; b < 8; b++) boom(s, o.x + Math.cos(b) * 120, o.y - 120 + Math.sin(b) * 90, 2);
       s.rings.push({ x: o.x, y: o.y, t: 0, r: 700, c: 3 });
     }
+  }
+  function chargeShot(s, p, o) {
+    var n = Math.floor(o.chg / 100); o.chg = 0; o.chgFx = 0.5;
+    var dm = 1 + (o.lv - 1) * 0.12 + (o.evo || 0) * 0.15;
+    s.ps.push([o.x, o.y - 30, 0, -760, p, 6, -1, dm * (n >= 2 ? 1.4 : 1)]); // 귤 대포: 맞으면 크게 터짐
+    if (n >= 2) for (var k = 0; k < 6; k++) { var a = -Math.PI / 2 + (k - 2.5) * 0.35; s.ps.push([o.x + (k - 2.5) * 10, o.y - 10, Math.cos(a) * 520, Math.sin(a) * 520, p, 3, -1, dm * 2.2]); }
+    if (n >= 3) { o.storm = 1.3; s.flash = Math.max(s.flash, 0.2); }
+    s.tx.push({ x: o.x, y: o.y - 50, t: 0, txt: ['', '귤 대포!', '귤 대포 + 유도탄!', '귤 태풍!'][n], c: '#ffb03a' });
+    s.rings.push({ x: o.x, y: o.y, t: 0, r: 50 + n * 20, c: 2 }); ev(s, n >= 3 ? 'boom' : 'spike');
   }
   function optPos(o) {
     if (o.lv < 5) return [];
@@ -230,7 +252,7 @@
       var an = -Math.PI / 2 + (di - (nP + nB - 1) / 2) * 0.45;
       s.it.push({ x: o.x, y: o.y - 10, k: di < nP ? 'P' : 'B', vx: Math.cos(an) * 240, vy: Math.sin(an) * 260 - 60, t: 0 });
     }
-    o.lv = 1; o.evo = 0;
+    o.lv = 1; o.evo = 0; o.mc = 0; o.chg = Math.min(o.chg || 0, 100);
     o.bombs = BOMBS - 1;
   }
   function step(s, inp) {
@@ -281,7 +303,14 @@
             if (sh[6] !== e3.id) { e3.hp -= 2 * (sh[7] || 1); sh[6] = e3.id; } else e3.hp -= 0.45 * (sh[7] || 1);
             e3.hit = 0.06; e3.lastHit = sh[4]; s.pl[sh[4]].sc += 2; continue;
           }
-          e3.hp -= (sh[5] === 5 ? 7 : sh[5] === 3 || sh[5] === 2 ? 2 : 1) * (sh[7] || 1); e3.hit = 0.06;
+          if (sh[5] === 6) { // 귤 대포: 크게 터져 둘레까지
+            var bxp = sh[0], byp = sh[1];
+            s.en.forEach(function (e8) { if (dist(e8.x, e8.y, bxp, byp) < 110 + RAD[e8.k]) { e8.hp -= (e8 === e3 ? 45 : 20) * (sh[7] || 1); e8.hit = 0.1; e8.lastHit = sh[4]; } });
+            s.eb = s.eb.filter(function (b8) { return dist(b8[0], b8[1], bxp, byp) > 130; });
+            boom(s, bxp, byp, 2.6); s.rings.push({ x: bxp, y: byp, t: 0, r: 120, c: 2 }); ev(s, 'boom'); gone = true; break;
+          }
+          var hd = (sh[5] === 5 ? 7 : sh[5] === 3 || sh[5] === 2 ? 2 : 1) * (sh[7] || 1);
+          e3.hp -= hd; e3.hit = 0.06; s.pl[sh[4]].chg = Math.min(300, (s.pl[sh[4]].chg || 0) + hd * 0.5);
           if (sh[5] === 5) boom(s, sh[0], sh[1], 0.7); e3.lastHit = sh[4]; s.pl[sh[4]].sc += 5; gone = true;
         }
       }
@@ -297,7 +326,7 @@
     }
     // 적 총알
     for (var k = s.eb.length - 1; k >= 0; k--) {
-      var bb = s.eb[k]; bb[0] += bb[2] * DT; bb[1] += bb[3] * DT;
+      var bb = s.eb[k]; if (!bb) continue; bb[0] += bb[2] * DT; bb[1] += bb[3] * DT;
       if (bb[1] < -20 || bb[1] > H + 20 || bb[0] < -20 || bb[0] > W + 20) { s.eb.splice(k, 1); continue; }
       for (var q2 = 0; q2 < 2; q2++) { var o2 = s.pl[q2]; if (o2.alive && o2.inv <= 0 && dist(o2.x, o2.y, bb[0], bb[1]) < HITR + bb[4] * 0.6) { die(s, q2); s.eb.splice(k, 1); break; } }
     }
@@ -311,10 +340,15 @@
         var o3 = s.pl[q3];
         if (o3.alive && dist(o3.x, o3.y, it.x, it.y) < 30) {
           got = true;
-          if (it.k === 'P') powerUp(s, o3, q3); else if (it.k === 'S') { o3.shield = Math.min(5, (o3.shield || 0) + 3); s.tx.push({ x: o3.x, y: o3.y - 40, t: 0, txt: '보호막 3번!', c: '#9fe0ff' }); } else if (it.k === 'B') o3.bombs = Math.min(5, o3.bombs + 1); else o3.sc += 500;
+          if (it.k === 'P') powerUp(s, o3, q3); else if (it.k === 'S') { o3.shield = Math.min(5, (o3.shield || 0) + 3); s.tx.push({ x: o3.x, y: o3.y - 40, t: 0, txt: '보호막 3번!', c: '#9fe0ff' }); } else if (it.k === 'B') o3.bombs = Math.min(5, o3.bombs + 1);
+          else {
+            var mi = Math.min(MEDAL.length - 1, o3.mc || 0), val = MEDAL[mi] * (shiny(it) ? 2 : 1); o3.mc = (o3.mc || 0) + 1; o3.sc += val;
+            s.tx.push({ x: it.x, y: it.y - 20, t: 0, txt: '+' + val.toLocaleString('ko-KR') + (shiny(it) ? ' 반짝!' : ''), c: shiny(it) ? '#fff6a0' : '#ffd24a', sm: 1 });
+          }
           ev(s, 'item');
         }
       }
+      if (!got && it.y > H + 20 && it.k === 'M' && it.by >= 0 && s.pl[it.by].mc > 0) { s.pl[it.by].mc = 0; s.tx.push({ x: clamp(it.x, 60, W - 60), y: H - 40, t: 0, txt: '동전 놓침', c: '#ffb0a0', sm: 1 }); }
       if (got || it.y > H + 20) s.it.splice(m, 1);
     }
     if (!s.pl[0].alive && !s.pl[1].alive && s.pl[0].lives <= 0 && s.pl[1].lives <= 0 && s.clear <= 0) endGame(s, '모두 격추됐어요');
@@ -458,7 +492,7 @@
     s.it.forEach(function (it) {
       var bob = Math.sin(it.t * 6) * 3, col = it.k === 'P' ? '#ff5a3c' : it.k === 'B' ? '#3a6fd8' : '#ffd24a';
       ctx.save(); ctx.translate(it.x, it.y + bob);
-      if (it.k === 'M') { ctx.scale(Math.cos(it.t * 5), 1); ctx.fillStyle = col; ctx.beginPath(); ctx.arc(0, 0, 11, 0, 7); ctx.fill(); ctx.strokeStyle = '#b8860b'; ctx.lineWidth = 2; ctx.stroke(); txt(ctx, '귤', 0, 1, 11, '#8a5a00'); }
+      if (it.k === 'M') { if (shiny(it)) { ctx.fillStyle = 'rgba(255,250,200,0.6)'; ctx.beginPath(); ctx.arc(0, 0, 19, 0, 7); ctx.fill(); col = '#fff2a0'; } ctx.scale(Math.cos(it.t * 5), 1); ctx.fillStyle = col; ctx.beginPath(); ctx.arc(0, 0, 11, 0, 7); ctx.fill(); ctx.strokeStyle = '#b8860b'; ctx.lineWidth = 2; ctx.stroke(); txt(ctx, '귤', 0, 1, 11, '#8a5a00'); }
       else if (it.k === 'S') { var sg = ctx.createRadialGradient(0, 0, 2, 0, 0, 16); sg.addColorStop(0, '#fff'); sg.addColorStop(0.5, '#7fd8ff'); sg.addColorStop(1, 'rgba(60,160,255,0.2)'); ctx.fillStyle = sg; ctx.beginPath(); ctx.arc(0, 0, 16, 0, 7); ctx.fill(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke(); ctx.fillStyle = '#1e6fb8'; ctx.beginPath(); ctx.moveTo(0, -8); ctx.lineTo(7, -5); ctx.lineTo(6, 3); ctx.lineTo(0, 9); ctx.lineTo(-6, 3); ctx.lineTo(-7, -5); ctx.closePath(); ctx.fill(); }
       else { ctx.fillStyle = col; rrect(ctx, -14, -12, 28, 24, 7); ctx.fill(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke(); txt(ctx, it.k, 0, 1, 15, '#fff'); }
       ctx.restore();
@@ -467,6 +501,7 @@
     // 내 총알
     s.ps.forEach(function (sh) {
       var z = 0.8 + ((sh[7] || 1) - 1) * 0.55; // 셀수록 탄이 커짐
+      if (sh[5] === 6) { var gz = 22 + Math.sin(s.t * 30) * 3, g6 = ctx.createRadialGradient(sh[0], sh[1], 3, sh[0], sh[1], gz); g6.addColorStop(0, '#fff'); g6.addColorStop(0.35, '#ffd24a'); g6.addColorStop(0.7, '#ff8a1a'); g6.addColorStop(1, 'rgba(255,80,20,0)'); ctx.fillStyle = g6; ctx.beginPath(); ctx.arc(sh[0], sh[1], gz, 0, 7); ctx.fill(); ctx.fillStyle = '#ff9a2a'; ctx.beginPath(); ctx.arc(sh[0], sh[1], 9, 0, 7); ctx.fill(); ctx.fillStyle = '#3d8a3a'; ctx.fillRect(sh[0] - 2, sh[1] - 13, 4, 5); return; }
       if (sh[5] === 5) { var gl = ctx.createRadialGradient(sh[0], sh[1], 2, sh[0], sh[1], 16 * z); gl.addColorStop(0, '#fff'); gl.addColorStop(0.4, '#ffb03a'); gl.addColorStop(1, 'rgba(255,80,30,0)'); ctx.fillStyle = gl; ctx.beginPath(); ctx.arc(sh[0], sh[1], 16 * z, 0, 7); ctx.fill(); return; }
       if (sh[5] === 1 || sh[5] === 2) { ctx.save(); ctx.translate(sh[0], sh[1]); ctx.scale(z, z); ctx.translate(-sh[0], -sh[1]); }
       if (sh[5] === 3) { ctx.fillStyle = 'rgba(120,230,255,0.4)'; ctx.beginPath(); ctx.arc(sh[0], sh[1] + 6, 6, 0, 7); ctx.fill(); ctx.fillStyle = '#e8fbff'; ctx.beginPath(); ctx.arc(sh[0], sh[1], 4.5, 0, 7); ctx.fill(); }
@@ -498,6 +533,8 @@
         ctx.fillStyle = sgl; ctx.beginPath(); ctx.arc(o.x, o.y, 42, 0, 7); ctx.fill();
         for (var si = 0; si < o.shield; si++) { ctx.fillStyle = '#e8f8ff'; ctx.strokeStyle = '#1e6fb8'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(o.x + (si - (o.shield - 1) / 2) * 11, o.y + 46, 4, 0, 7); ctx.fill(); ctx.stroke(); }
       }
+      var cg = o.chg || 0;
+      for (var gi = 0; gi < 3; gi++) { var fillk = clamp((cg - gi * 100) / 100, 0, 1), gx = o.x - 25 + gi * 17; ctx.fillStyle = 'rgba(0,0,0,0.45)'; ctx.fillRect(gx, o.y + 30, 15, 5); ctx.fillStyle = fillk >= 1 ? (Math.floor(s.t * 6) % 2 ? '#ffd24a' : '#ff9a2a') : '#c8a050'; ctx.fillRect(gx, o.y + 30, Math.round(15 * fillk), 5); }
       if (o.comboT > 0 && o.combo >= 5) txtOutline(ctx, o.combo + ' 콤보', o.x, o.y + 62, 14, '#ffe08a');
       if (o.lvFx > 0) { ctx.strokeStyle = 'rgba(255,230,120,' + o.lvFx + ')'; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(o.x, o.y, 30 + (1 - o.lvFx) * 60, 0, 7); ctx.stroke(); }
       ctx.globalAlpha = 1;
@@ -515,6 +552,7 @@
     s.pt.forEach(function (q) { var a = Math.min(1, q.t * 2.5); ctx.fillStyle = q.c ? 'rgba(90,70,60,' + a + ')' : 'rgba(255,' + (180 + (q.t * 120 | 0)) + ',80,' + a + ')'; ctx.fillRect(q.x - 2, q.y - 2, q.c ? 5 : 4, q.c ? 5 : 4); });
     s.rings.forEach(function (g) { var k = g.t / 0.5; ctx.strokeStyle = g.c === 1 ? 'rgba(150,220,255,' + (1 - k) + ')' : g.c === 2 ? 'rgba(255,220,100,' + (1 - k) + ')' : g.c === 3 ? 'rgba(255,255,255,' + (1 - k) * 0.8 + ')' : 'rgba(255,200,120,' + (1 - k) * 0.8 + ')'; ctx.lineWidth = 6 * (1 - k) + 1; ctx.beginPath(); ctx.arc(g.x, g.y, g.r * (0.3 + k * 0.9), 0, 7); ctx.stroke(); });
     for (var bq = 0; bq < 2; bq++) { var ob2 = s.pl[bq]; if (ob2.alive && ob2.beam > 0) { var bw = 26 + Math.sin(s.t * 50) * 4, ba = Math.min(1, ob2.beam * 3); var bg2 = ctx.createLinearGradient(ob2.x - bw, 0, ob2.x + bw, 0); bg2.addColorStop(0, 'rgba(255,255,255,0)'); bg2.addColorStop(0.3, bq ? 'rgba(120,180,255,' + ba * 0.7 + ')' : 'rgba(255,150,40,' + ba * 0.7 + ')'); bg2.addColorStop(0.5, 'rgba(255,255,255,' + ba + ')'); bg2.addColorStop(0.7, bq ? 'rgba(120,180,255,' + ba * 0.7 + ')' : 'rgba(255,150,40,' + ba * 0.7 + ')'); bg2.addColorStop(1, 'rgba(255,255,255,0)'); ctx.fillStyle = bg2; ctx.fillRect(ob2.x - bw, 0, bw * 2, ob2.y - 24); } }
+    for (var sq = 0; sq < 2; sq++) { var os = s.pl[sq]; if (os.alive && os.storm > 0) { var sa = Math.min(1, os.storm * 2), sw = 74 + Math.sin(s.t * 40) * 8; var sg2 = ctx.createLinearGradient(os.x - sw, 0, os.x + sw, 0); sg2.addColorStop(0, 'rgba(255,160,40,0)'); sg2.addColorStop(0.25, 'rgba(255,170,50,' + sa * 0.55 + ')'); sg2.addColorStop(0.5, 'rgba(255,245,200,' + sa * 0.85 + ')'); sg2.addColorStop(0.75, 'rgba(255,170,50,' + sa * 0.55 + ')'); sg2.addColorStop(1, 'rgba(255,160,40,0)'); ctx.fillStyle = sg2; ctx.fillRect(os.x - sw, 0, sw * 2, os.y - 20); for (var lf = 0; lf < 8; lf++) { var ly = (s.t * 600 + lf * 70) % (os.y - 20); ctx.fillStyle = 'rgba(80,160,60,' + sa + ')'; ctx.fillRect(os.x + Math.sin(ly * 0.05 + lf) * 40 - 4, ly, 8, 5); } } }
     s.tx.forEach(function (f) { ctx.globalAlpha = Math.min(1, (1.2 - f.t) * 2); var pop = f.t < 0.15 ? 1 + (0.15 - f.t) * 4 : 1; txtOutline(ctx, f.txt, f.x, f.y, (f.sm ? 15 : 20) * pop, f.c); ctx.globalAlpha = 1; });
     drawClouds(ctx, s);
     if (s.flash > 0) { ctx.fillStyle = 'rgba(255,255,255,' + s.flash + ')'; ctx.fillRect(0, 0, W, H); }
@@ -522,7 +560,7 @@
     for (var q = 0; q < 2; q++) {
       var o2 = s.pl[q], x0 = q ? W - 12 : 12, al = q ? 'right' : 'left';
       txt(ctx, o2.sc.toLocaleString('ko-KR'), x0, 20, 20, CHAR[q].light, al);
-      var line = '♥'.repeat(Math.max(0, o2.lives)) + '  ' + '●'.repeat(o2.bombs) + (o2.shield > 0 ? '  ◆' + o2.shield : '') + '  ' + (o2.lv >= MAXLV ? (o2.evo ? '진화 ' + o2.evo : 'P MAX') : 'P' + o2.lv) + (view.me === q ? '  나' : '');
+      var line = '♥'.repeat(Math.max(0, o2.lives)) + '  ' + '●'.repeat(o2.bombs) + (o2.shield > 0 ? '  ◆' + o2.shield : '') + '  ' + (o2.lv >= MAXLV ? (o2.evo ? '진화 ' + o2.evo : 'P MAX') : 'P' + o2.lv) + (o2.mc > 1 ? '  동전 ' + MEDAL[Math.min(MEDAL.length - 1, o2.mc)] : '') + (view.me === q ? '  나' : '');
       txt(ctx, line, x0, 44, 13, 'rgba(255,255,255,0.9)', al, false);
       if (!o2.alive && o2.lives <= 0) txt(ctx, '격추', x0, 64, 13, '#ff8a7a', al);
     }
@@ -532,7 +570,7 @@
       ctx.fillStyle = '#ff4d6d'; rrect(ctx, W / 2 - 158, 12, 316 * Math.max(0, boss.hp / HP[boss.k]), 10, 5); ctx.fill();
       txt(ctx, boss.k === 'boss' ? '먹구름 비행선' : '작은 먹구름', W / 2, 36, 12, '#fff');
     }
-    if (s.start > 0 && s.over < -1) banner(ctx, '귤 비행대 출격!', '손가락으로 끌어서 움직여요 · 총은 자동 · 폭탄은 위기 때');
+    if (s.start > 0 && s.over < -1) banner(ctx, '귤 비행대 출격!', '끌어서 움직여요 · 총은 자동 · 게이지가 차면 모아쏘기 · 폭탄은 위기 때');
     if (boss && boss.t < 3) {
       var wa = 0.35 + Math.sin(s.t * 12) * 0.25;
       ctx.fillStyle = 'rgba(255,40,60,' + wa + ')'; ctx.fillRect(0, H / 2 - 100, W, 12); ctx.fillRect(0, H / 2 - 24, W, 12);
@@ -545,7 +583,7 @@
   // ---------- 컴퓨터 (같이 나는 동료) ----------
   function ai(s, p, mem) {
     var o = s.pl[p], inp = emptyInput();
-    mem.bn = mem.bn || 0; inp.bn = mem.bn;
+    mem.bn = mem.bn || 0; inp.bn = mem.bn; mem.an = mem.an || 0; inp.an = mem.an;
     if (!o.alive) return inp;
     var lvl = mem.lvl || 1;
     // 목표: 가장 가까운 적 아래, 조금 떨어져서
@@ -567,6 +605,12 @@
     var close = 0; s.eb.forEach(function (b) { if (dist(b[0], b[1], o.x, o.y) < 34) close++; });
     if (close >= 3 && o.bombs > 0 && o.inv <= 0 && rnd({ seed: (s.t * 991) | 0 }) < 0.15 * lvl) mem.bn++;
     inp.bn = mem.bn;
+    // 모아쏘기: 큰 적이 앞에 있거나 게이지가 다 차면 (쉬움은 아무 때나 1칸)
+    mem.an = mem.an || 0;
+    var big = s.en.some(function (e) { return (e.k === 'boss' || e.k === 'mid' || e.k === 'heavy') && e.y > 0 && Math.abs(e.x - o.x) < 120; });
+    var want = lvl < 0.85 ? o.chg >= 100 && rnd({ seed: (s.t * 613) | 0 }) < 0.01 : (o.chg >= 300 && (big || s.en.length > 6)) || (big && o.chg >= 200 && lvl > 1.15);
+    if (want) mem.an++;
+    inp.an = mem.an;
     var mv = 9 * lvl; var ddx = bestC[0] - o.x, ddy = bestC[1] - o.y, dd = Math.sqrt(ddx * ddx + ddy * ddy) || 1;
     inp.dx = clamp(ddx / mv, -1, 1) * (dd > 3 ? 1 : 0); inp.dy = clamp(ddy / mv, -1, 1) * (dd > 3 ? 1 : 0);
     return inp;
@@ -574,11 +618,11 @@
 
   GAMES.push({
     id: 'sky', music: 'sky', name: '귤 비행대', sub: '둘이 날며 점수 대결', color: '#1d7fa6',
-    controls: 'drag', mirror: false, labels: { b: '폭탄' }, snapEvery: 3,
+    controls: 'drag', mirror: false, labels: { a: '모아쏘기', b: '폭탄' }, snapEvery: 3,
     bands: ['#1f8fb5', '#1f8fb5'], // 남는 화면 칸 색
     local: { side: true }, // 한 폰 둘이서: 가로 폰 한 화면에 나란히
     shakeOn: { boom: 5, lose: 8, garbage: 4 }, // 이 일이 생기면 화면이 살짝 흔들림
-    help: '손가락을 화면에 대고 끌면 비행기가 따라 움직이고, 총은 저절로 쏴요. 가운데 흰 점에만 맞지 않으면 돼요. P는 화력(10단계, 다 채우면 기체가 진화), B는 폭탄, 파란 방패는 보호막(총알 3번 막기), 귤 동전은 점수! 격추되면 먹은 P와 폭탄이 흩어지고 1단계부터 다시 시작해요. 위험할 땐 폭탄으로 총알을 지워요. 둘이 같이 날며 먹구름 비행선을 물리치고, 점수가 높은 쪽이 이겨요.',
+    help: '손가락을 화면에 대고 끌면 비행기가 따라 움직이고, 총은 저절로 쏴요. 가운데 흰 점에만 맞지 않으면 돼요. P는 화력(10단계, 다 채우면 기체가 진화), B는 폭탄, 파란 방패는 보호막(총알 3번 막기), 귤 동전은 점수예요. 동전은 연달아 먹을수록 값이 올라가고(200→3,000), 반짝일 때 먹으면 두 배! 내가 떨군 동전을 놓치면 처음 값으로 돌아가요. 비행기 밑 주황 게이지가 차면 모아쏘기: 1칸 귤 대포, 2칸 + 유도탄, 3칸 귤 태풍. 격추되면 먹은 P와 폭탄이 흩어지고 1단계부터 다시 시작해요. 위험할 땐 폭탄으로 총알을 지워요. 둘이 같이 날며 먹구름 비행선을 물리치고, 점수가 높은 쪽이 이겨요.',
     create: create, step: step, render: render, ai: ai, result: result
   });
 })();

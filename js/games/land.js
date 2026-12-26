@@ -3,7 +3,7 @@
 // 원작 감각: 영역 게임(꼬리를 끊으면 쓰러짐), 빛줄기 오토바이(머리끼리 부딪치면 둘 다).
 (function () {
   var CS = 20, GW = 48, GH = 24, OY = 60, TIME = 90, LIVES = 3, SPD = 7.5; // 칸/초
-  var DIR = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+  var DIR = [[1, 0], [0, 1], [-1, 0], [0, -1]], KILLWIN = true;
   function idx(x, y) { return y * GW + x; }
   function startPos(p) { return p ? { x: GW - 7, y: GH - 7, d: 2 } : { x: 6, y: 6, d: 0 }; }
   function create(seed) {
@@ -147,6 +147,12 @@
 
   // ---------- 컴퓨터 ----------
   // 땅에서 나가 네모를 그리고 돌아옴. 상대 머리가 내 꼬리에 가까우면 바로 집으로.
+  function pockets(s, q) { // 가장자리에서 상대(q) 땅·꼬리를 지나지 않고는 닿을 수 없는 칸
+    var seen = new Uint8Array(GW * GH), st = [];
+    for (var x = 0; x < GW; x++) for (var y = 0; y < GH; y++) if (x === 0 || y === 0 || x === GW - 1 || y === GH - 1) { var k = idx(x, y); if (s.own[k] !== q && s.tr[k] !== q) { seen[k] = 1; st.push(k); } }
+    while (st.length) { var c = st.pop(), cx = c % GW, cy = (c / GW) | 0; for (var d = 0; d < 4; d++) { var nx = cx + DIR[d][0], ny = cy + DIR[d][1]; if (nx < 0 || ny < 0 || nx >= GW || ny >= GH) continue; var nk = idx(nx, ny); if (seen[nk] || s.own[nk] === q || s.tr[nk] === q) continue; seen[nk] = 1; st.push(nk); } }
+    var out = new Uint8Array(GW * GH); for (var i = 0; i < out.length; i++) out[i] = !seen[i] && s.own[i] !== q && s.tr[i] !== q ? 1 : 0; return out;
+  }
   function bfsHome(s, p, sx, sy) {
     var prev = new Int32Array(GW * GH).fill(-2), q = [idx(sx, sy)]; prev[q[0]] = -1;
     while (q.length) {
@@ -168,13 +174,27 @@
     o.trail.forEach(function (k) { var d = Math.abs(k % GW - op.x) + Math.abs(((k / GW) | 0) - op.y); if (d < danger) danger = d; });
     var homePath = home ? null : bfsHome(s, p, o.x, o.y);
     var homeLen = homePath ? homePath.length : 99;
-    var careful = [2, 4, 5][L];
+    var careful = [2, 3, 5][L];
     if (!home && op.alive && danger <= homeLen + careful - 2) mem.plan = null; // 집으로
+    // 어려움: 상대가 밖에서 크게 돌고 있으면 그 고리 안에 갇히지 않게 집 가까이에 있음
+    var opNear = op.alive && op.trail.length > 5 && Math.abs(op.x - o.x) + Math.abs(op.y - o.y) < op.trail.length + 8;
+    if (L === 2 && !home && opNear) mem.plan = null;
+    // 어려움: 상대가 집에 닿기 전에 내가 먼저 닿을 수 있는 꼬리 칸이 있으면 끊으러 감
+    if (L === 2 && KILLWIN && op.alive && op.trail.length > 2) {
+      var opPath = bfsHome(s, 1 - p, op.x, op.y), opLen = opPath ? opPath.length : 99, kt = null, kd = 99;
+      op.trail.forEach(function (k) { var d = Math.abs(k % GW - o.x) + Math.abs(((k / GW) | 0) - o.y); if (d < kd && d < opLen - 1 && s.tr[k] === 1 - p) { kd = d; kt = k; } });
+      if (kt != null && kd < homeLen + 6) {
+        var kx = kt % GW, ky = (kt / GW) | 0, ex = kx - o.x, ey = ky - o.y, cand = [];
+        if (ex) cand.push(ex > 0 ? 0 : 2); if (ey) cand.push(ey > 0 ? 1 : 3);
+        cand = cand.filter(function (d) { var nx = o.x + DIR[d][0], ny = o.y + DIR[d][1]; return d !== (o.d + 2) % 4 && s.tr[idx(nx, ny)] !== p; });
+        if (cand.length) { go(Math.abs(ex) >= Math.abs(ey) ? cand[0] : cand[cand.length - 1]); return inp; }
+      }
+    }
     // 공격: 상대 꼬리가 가까우면 끊으러 감 (보통·어려움)
     if (L > 0 && op.alive && op.trail.length > 3) {
       var tgt = null, td = 99;
       op.trail.forEach(function (k) { var d = Math.abs(k % GW - o.x) + Math.abs(((k / GW) | 0) - o.y); if (d < td) { td = d; tgt = k; } });
-      if (tgt != null && td <= [0, 6, 10][L] && td < homeLen + 3) {
+      if (tgt != null && td <= [0, 4, 10][L] && td < homeLen + 3) {
         var tx = tgt % GW, ty = (tgt / GW) | 0, ddx = tx - o.x, ddy = ty - o.y;
         var d1 = Math.abs(ddx) >= Math.abs(ddy) ? (ddx > 0 ? 0 : 2) : (ddy > 0 ? 1 : 3);
         if (d1 === (o.d + 2) % 4) d1 = Math.abs(ddx) >= Math.abs(ddy) ? (ddy >= 0 ? 1 : 3) : (ddx >= 0 ? 0 : 2);
@@ -185,10 +205,18 @@
       if (homePath && homePath.length > 1) { var nk = homePath[1], d2 = DIR.findIndex(function (dd) { return o.x + dd[0] === nk % GW && o.y + dd[1] === ((nk / GW) | 0); }); if (d2 >= 0 && d2 !== (o.d + 2) % 4) go(d2); }
       return inp;
     }
+    if (L === 2) {
+      var pk = pockets(s, 1 - p), inPk = pk[idx(o.x, o.y)];
+      // 상대 땅에 둘러싸인 곳에 있으면, 상대가 꼬리를 그리는 동안은 나가지 않고 밖이면 바로 집으로
+      if (inPk && op.alive && op.trail.length > 0) { if (home) { mem.plan = null; return inp; } mem.plan = null; }
+      if (home && opNear) { mem.plan = null; return inp; }
+    }
     if (home && (!mem.plan || mem.planDone)) {
       // 새 네모 계획: 밖으로 a칸, 옆으로 b칸, 돌아오기
       // 여러 네모를 그려 보고 얻는 땅과 위험을 따져 고름 (쉬움 1개, 보통 5개, 어려움 14개)
-      var size = [[3, 5], [4, 8], [4, 9]][L], tries = [1, 5, 5][L], bestSc = -1e9, a, b, od, sd;
+      var size = [[3, 5], [3, 7], [5, 10]][L], tries = [1, 2, 6][L], bestSc = -1e9, a, b, od, sd;
+      // 어려움: 상대 땅에 둘러싸인 구멍(상대가 아무 데서나 땅을 먹으면 같이 먹히는 곳)은 피함
+      var pocket = L === 2 ? pockets(s, 1 - p) : null;
       for (var tq = 0; tq < tries; tq++) {
         var rr = rnd({ seed: (s.t * 997 + tq * 131 + p * 7 + s.seed) | 0 }), r2 = rnd({ seed: (s.t * 571 + tq * 37 + p + s.seed) | 0 }), r3 = rnd({ seed: (s.t * 313 + tq * 59 + s.seed) | 0 });
         var ca = size[0] + Math.floor(rr * (size[1] - size[0] + 1)), cb = size[0] + Math.floor(r2 * (size[1] - size[0] + 1));
@@ -197,6 +225,7 @@
         if (ex < 0 || ey < 0 || ex >= GW || ey >= GH) continue;
         var x0 = Math.min(o.x, ex), x1 = Math.max(o.x, ex), y0 = Math.min(o.y, ey), y1 = Math.max(o.y, ey), gain = 0;
         for (var yy = y0; yy <= y1; yy++) for (var xx = x0; xx <= x1; xx++) { var ow = s.own[idx(xx, yy)]; if (ow !== p) gain += ow === 1 - p ? 1.6 : 1; }
+        if (pocket) { var bad = false; for (var yq = y0; yq <= y1 && !bad; yq++) for (var xq = x0; xq <= x1; xq++) if (pocket[idx(xq, yq)] && s.own[idx(xq, yq)] !== p) { bad = true; break; } if (bad) continue; }
         var len = 2 * ca + cb, cx2 = (x0 + x1) / 2, cy2 = (y0 + y1) / 2, opd = op.alive ? Math.abs(op.x - cx2) + Math.abs(op.y - cy2) : 99;
         var sc = gain / len - (opd < len * 0.7 ? (len * 0.7 - opd) * 0.6 : 0) + (L === 0 ? 0 : 0);
         if (sc > bestSc) { bestSc = sc; a = ca; b = cb; od = cod; sd = csd; }

@@ -45,6 +45,7 @@ var Input = (function () {
       } else if (game.controls === 'drag' && pl.reg.side) {
         layout.push({ pl: pl, type: 'drag', x0: 0, x1: cw });
         if (game.labels.b) { var SR2 = pl.reg.side === 'R', b2 = clamp(ch * 0.09, 30, 50); layout.push({ pl: pl, type: 'btn', key: 'b', x: SR2 ? cw - b2 - 12 : b2 + 12, y: ch - b2 - 12, r: b2, label: game.labels.b }); }
+        if (game.labels.a) { var SR3 = pl.reg.side === 'R', b3 = clamp(ch * 0.09, 30, 50); layout.push({ pl: pl, type: 'btn', key: 'a', x: SR3 ? cw - b3 - 12 : b3 + 12, y: ch - b3 * 3.5 - 12, r: b3, label: game.labels.a }); }
       } else if (game.controls === 'stick') {
         var sz = solo ? { x0: 0, x1: cw * 0.5 } : (R ? { x0: x0 + w * 0.42, x1: x1 } : { x0: x0, x1: x0 + w * 0.58 });
         layout.push({ pl: pl, type: 'stick', rad: regs ? clamp(cw * 0.12, 40, 64) : clamp(Math.min(cw, ch) * 0.09, 34, 70), x0: sz.x0, x1: sz.x1, hx: regs ? Math.max(cw * 0.15, clamp(cw * 0.12, 40, 64) + 14) : solo ? cw * 0.14 : (R ? x1 - w * 0.22 : x0 + w * 0.22), hy: regs ? ch - clamp(cw * 0.12, 40, 64) - 26 : ch - clamp(ch * 0.24, 70, 130) });
@@ -74,6 +75,7 @@ var Input = (function () {
       } else if (game.controls === 'drag') {
         layout.push({ pl: pl, type: 'drag', x0: x0, x1: x1 });
         if (game.labels.b) layout.push({ pl: pl, type: 'btn', key: 'b', x: R || solo ? x1 - bs * 1.5 : x0 + bs * 1.5, y: ch - bs * 1.5, r: bs, label: game.labels.b });
+        if (game.labels.a) layout.push({ pl: pl, type: 'btn', key: 'a', x: R || solo ? x1 - bs * 1.5 : x0 + bs * 1.5, y: ch - bs * 4, r: bs, label: game.labels.a });
       } else if (game.controls === 'tap') {
         layout.push({ pl: pl, type: 'tap', x0: x0, x1: x1 });
       }

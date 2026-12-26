@@ -17,7 +17,7 @@
       m[idx(c[0], c[1])] = EMPTY; m[idx(CW - 1 - c[0], CH - 1 - c[1])] = EMPTY;
     });
     s.map = m; s.items = {}; s.bombs = []; s.flames = []; s.rt = 0; s.shrinkI = 0; s.shrinkT = 0;
-    s.pl = [0, 1].map(function (p) { return { x: p ? CW - 1 : 0, y: p ? CH - 1 : 0, alive: true, range: 2, max: 1, spd: 3.6, face: p ? -1 : 1, walk: 0, deadT: 0 }; });
+    s.pl = [0, 1].map(function (p) { return { x: p ? CW - 1 : 0, y: p ? CH - 1 : 0, alive: true, range: 2, max: 1, spd: 3.6, face: p ? -1 : 1, fd: [p ? -1 : 1, 0], kick: false, glove: false, walk: 0, deadT: 0 }; });
     s.roundOver = 0; s.start = 1.5; s.rmsg = '';
   }
   function spiral() {
@@ -66,6 +66,8 @@
   function moveAxis(s, p, sx, sy) {
     var o = s.pl[p];
     var step = o.spd * DT;
+    o.fd = [sx, sy];
+    tryKick(s, p, sx, sy);
     if (sx) {
       o.face = sx;
       var nx = o.x + sx * step;
@@ -89,6 +91,36 @@
       }
     }
   }
+  // 킥: 신발을 가진 채 폭탄 쪽으로 걸어가면 폭탄이 미끄러져 감 (원작의 킥)
+  function tryKick(s, p, sx, sy) {
+    var o = s.pl[p]; if (!o.kick) return;
+    var cx = Math.round(o.x), cy = Math.round(o.y);
+    if (sx && Math.abs(o.y - cy) > 0.3) return; if (sy && Math.abs(o.x - cx) > 0.3) return;
+    var near = sx ? Math.abs(o.x - cx) < 0.25 || sign(o.x - cx) === sx : Math.abs(o.y - cy) < 0.25 || sign(o.y - cy) === sy;
+    if (!near) return;
+    var b = bombAt(s, cx + sx, cy + sy);
+    if (!b || b.mv || b.fly || b.pass[p]) return;
+    if (blockedFor(s, b, b.x + sx, b.y + sy)) return;
+    b.mv = [sx, sy]; b.rx = b.x; b.ry = b.y; ev(s, 'move');
+    if (!s.pops) s.pops = []; s.pops.push({ x: o.x + 0.5, y: o.y + 0.2, t: 0.4, it: 'k', p: p, txt: '뻥!' });
+  }
+  function blockedFor(s, b, x, y) {
+    if (x < 0 || y < 0 || x >= CW || y >= CH || s.map[idx(x, y)] !== EMPTY) return true;
+    var ob = bombAt(s, x, y); if (ob && ob !== b) return true;
+    return s.pl.some(function (q) { return q.alive && Math.round(q.x) === x && Math.round(q.y) === y; });
+  }
+  // 글러브: 폭탄 위에서 한 번 더 누르면 앞쪽 3칸 너머로 던짐
+  function throwBomb(s, p, b) {
+    var o = s.pl[p], d = o.fd || [o.face, 0], land = null;
+    for (var r = 3; r <= 6; r++) {
+      var x = b.x + d[0] * r, y = b.y + d[1] * r;
+      if (x < 0 || y < 0 || x >= CW || y >= CH) break;
+      if (!blockedFor(s, b, x, y) && !bombAt(s, x, y)) { land = [x, y]; break; }
+    }
+    if (!land) return false;
+    b.fly = { x0: b.x, y0: b.y, t: 0 }; b.x = land[0]; b.y = land[1]; b.mv = null; b.pass = [false, false]; b.t = Math.max(b.t, 1.0);
+    ev(s, 'throw'); return true;
+  }
   function explode(s, b) {
     ev(s, 'boom'); s.shake = 0.16;
     var cells = [[b.x, b.y]];
@@ -105,7 +137,7 @@
           if (!s.bits) s.bits = [];
           for (var bi = 0; bi < 6; bi++) s.bits.push({ x: x + 0.5, y: y + 0.5, vx: (rnd(s) - 0.5) * 6, vy: (rnd(s) - 0.5) * 6, t: 0.5 });
           var roll = rnd(s);
-          if (roll < 0.14) s.items[idx(x, y)] = 'f'; else if (roll < 0.26) s.items[idx(x, y)] = 'b'; else if (roll < 0.34) s.items[idx(x, y)] = 's';
+          if (roll < 0.14) s.items[idx(x, y)] = 'f'; else if (roll < 0.26) s.items[idx(x, y)] = 'b'; else if (roll < 0.34) s.items[idx(x, y)] = 's'; else if (roll < 0.39) s.items[idx(x, y)] = 'k'; else if (roll < 0.43) s.items[idx(x, y)] = 'g';
           s.items['n' + idx(x, y)] = 1; // 이번 폭발로 막 나온 아이템은 남김
           break;
         }
@@ -137,8 +169,9 @@
       if (!(o.stun > 0)) movePlayer(s, p, i); else o.walk = 0;
       var cx = Math.round(o.x), cy = Math.round(o.y);
       if (put) {
-        var mine = s.bombs.filter(function (b) { return b.owner === p; }).length;
-        if (mine < o.max && !bombAt(s, cx, cy)) {
+        var mine = s.bombs.filter(function (b) { return b.owner === p; }).length, under = bombAt(s, cx, cy);
+        if (under && o.glove && !under.fly && !under.mv) throwBomb(s, p, under);
+        else if (mine < o.max && !under) {
           var nb = { x: cx, y: cy, t: 2.4, range: o.range, owner: p, pass: [false, false] };
           for (var q = 0; q < 2; q++) { var oq = s.pl[q]; nb.pass[q] = oq.alive && Math.abs(oq.x - cx) < 0.5 + HS && Math.abs(oq.y - cy) < 0.5 + HS; }
           s.bombs.push(nb); ev(s, 'drop');
@@ -146,7 +179,7 @@
       }
       var it = s.items[idx(cx, cy)];
       if (it) {
-        if (it === 'f') o.range = Math.min(8, o.range + 1); else if (it === 'b') o.max = Math.min(6, o.max + 1); else o.spd = Math.min(6, o.spd + 0.6);
+        if (it === 'f') o.range = Math.min(8, o.range + 1); else if (it === 'b') o.max = Math.min(6, o.max + 1); else if (it === 'k') o.kick = true; else if (it === 'g') o.glove = true; else o.spd = Math.min(6, o.spd + 0.6);
         delete s.items[idx(cx, cy)]; ev(s, 'item');
         if (!s.pops) s.pops = [];
         s.pops.push({ x: o.x + 0.5, y: o.y + 0.2, t: 0, it: it, p: p });
@@ -156,7 +189,18 @@
     s.bombs.forEach(function (b) {
       for (var q = 0; q < 2; q++) if (b.pass[q]) { var o = s.pl[q]; if (!(Math.abs(o.x - b.x) < 0.5 + HS && Math.abs(o.y - b.y) < 0.5 + HS)) b.pass[q] = false; }
     });
-    s.bombs.forEach(function (b) { b.t -= DT; });
+    s.bombs.forEach(function (b) {
+      if (b.fly) { b.fly.t += DT; if (b.fly.t >= 0.45) { b.fly = null; ev(s, 'wall'); } return; } // 나는 동안은 안 터짐
+      b.t -= DT;
+      if (b.mv) { // 미끄러지는 폭탄
+        var sp = 9 * DT;
+        b.rx += b.mv[0] * sp; b.ry += b.mv[1] * sp;
+        var nx = Math.round(b.rx), ny = Math.round(b.ry);
+        if (nx !== b.x || ny !== b.y) { b.x = nx; b.y = ny; }
+        var atC = Math.abs(b.rx - b.x) < sp && Math.abs(b.ry - b.y) < sp;
+        if (atC && blockedFor(s, b, b.x + b.mv[0], b.y + b.mv[1])) { b.mv = null; b.rx = b.x; b.ry = b.y; ev(s, 'wall'); }
+      }
+    });
     var guard = 0;
     while (guard++ < 50) {
       var boom = null;
@@ -215,7 +259,7 @@
   function stone(ctx, x, y) { PIX.blit(ctx, stoneT(), x, y, CS, CS); }
   function crate(ctx, x, y) { PIX.blit(ctx, crateT(), x, y, CS, CS); }
   // 아이템 그림: 불꽃(빨강) · 폭탄 하나 더(파랑) · 신발(초록)
-  var ITEM = { f: { bg: '#e8433a', bd: '#ffb08a', name: '불꽃 +1' }, b: { bg: '#3a6fd8', bd: '#a9c6ff', name: '폭탄 +1' }, s: { bg: '#2fa85a', bd: '#a6f0bf', name: '속도 업' } };
+  var ITEM = { f: { bg: '#e8433a', bd: '#ffb08a', name: '불꽃 +1' }, b: { bg: '#3a6fd8', bd: '#a9c6ff', name: '폭탄 +1' }, s: { bg: '#2fa85a', bd: '#a6f0bf', name: '속도 업' }, k: { bg: '#f08a1a', bd: '#ffd08a', name: '킥 (폭탄 차기)' }, g: { bg: '#8a4ad8', bd: '#d6b8ff', name: '글러브 (폭탄 던지기)' } };
   function drawItem(ctx, it, cx, cy, sz, t) {
     var I = ITEM[it], h = sz / 2;
     ctx.save(); ctx.translate(cx, cy);
@@ -235,6 +279,14 @@
       ctx.strokeStyle = '#c8a066'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.moveTo(3, -6); ctx.quadraticCurveTo(7, -12, 4, -15); ctx.stroke();
       ctx.fillStyle = '#ffd24a'; ctx.beginPath(); ctx.arc(4, -15, 2.5, 0, 7); ctx.fill();
       ctx.fillStyle = '#fff'; ctx.fillRect(8, -13, 8, 3); ctx.fillRect(10.5, -15.5, 3, 8);
+    } else if (it === 'k') { // 차는 발 + 폭탄
+      ctx.fillStyle = '#1d2129'; ctx.beginPath(); ctx.arc(7, 2, 7, 0, 7); ctx.fill(); ctx.fillStyle = 'rgba(255,255,255,0.45)'; ctx.beginPath(); ctx.arc(5, -1, 2, 0, 7); ctx.fill();
+      ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.moveTo(-14, -10); ctx.lineTo(-7, -10); ctx.lineTo(-6, 2); ctx.lineTo(0, 4); ctx.lineTo(0, 9); ctx.lineTo(-14, 9); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#e8433a'; ctx.fillRect(-14, 6, 14, 3);
+      ctx.strokeStyle = 'rgba(255,255,255,0.9)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(15, -6); ctx.lineTo(18, -9); ctx.moveTo(16, 2); ctx.lineTo(20, 2); ctx.stroke();
+    } else if (it === 'g') { // 장갑
+      ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.moveTo(-9, 12); ctx.lineTo(-10, -2); ctx.lineTo(-12, -8); ctx.lineTo(-8, -9); ctx.lineTo(-6, -4); ctx.lineTo(-6, -13); ctx.lineTo(-2, -13); ctx.lineTo(-2, -5); ctx.lineTo(0, -14); ctx.lineTo(4, -13); ctx.lineTo(3, -4); ctx.lineTo(6, -12); ctx.lineTo(9, -10); ctx.lineTo(7, 0); ctx.lineTo(8, 12); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#ffd24a'; ctx.fillRect(-9, 8, 17, 4);
     } else { // 신발 + 속도 줄
       ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.moveTo(-9, -8); ctx.lineTo(-1, -8); ctx.lineTo(1, -2); ctx.quadraticCurveTo(12, 0, 13, 6); ctx.lineTo(13, 9); ctx.lineTo(-9, 9); ctx.closePath(); ctx.fill();
       ctx.fillStyle = '#ff5a3c'; ctx.fillRect(-9, 6, 22, 3);
@@ -263,9 +315,11 @@
     }
     // 폭탄
     s.bombs.forEach(function (b) {
-      var px = OX + b.x * CS, py = OY + b.y * CS, fr = b.t < 0.8 ? Math.floor(s.t * 12) % 2 : Math.floor(s.t * 4) % 2 && b.t < 1.6 ? 1 : 0;
+      var bxr = b.mv ? b.rx : b.x, byr = b.mv ? b.ry : b.y, lift = 0;
+      if (b.fly) { var fk = b.fly.t / 0.45; bxr = b.fly.x0 + (b.x - b.fly.x0) * fk; byr = b.fly.y0 + (b.y - b.fly.y0) * fk; lift = Math.sin(fk * Math.PI) * 1.4; }
+      var px = OX + bxr * CS, py = OY + byr * CS - lift * CS, fr = b.t < 0.8 ? Math.floor(s.t * 12) % 2 : Math.floor(s.t * 4) % 2 && b.t < 1.6 ? 1 : 0;
       var pul = 1 + Math.sin(s.t * (b.t < 0.8 ? 30 : 10)) * 0.06;
-      ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.fillRect(px + 8, py + CS - 8, CS - 16, 4);
+      ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.fillRect(px + 8, py + lift * CS + CS - 8, CS - 16, 4);
       ctx.save(); ctx.translate(px + CS / 2, py + CS / 2); ctx.scale(pul, pul); PIX.blit(ctx, bombT(fr), -CS / 2, -CS / 2, CS, CS); ctx.restore();
       if (Math.floor(s.t * 16) % 2) { ctx.fillStyle = '#fff3a0'; ctx.fillRect(px + 32, py, 4, 4); }
     });
@@ -299,7 +353,7 @@
       ctx.save(); ctx.translate(px2, py2); ctx.rotate(upr(view, q.p)); ctx.globalAlpha = Math.min(1, (1 - q.t) * 3);
       var up = -24 - q.t * 26;
       drawItem(ctx, q.it, -34, up, 22, 0);
-      txtOutline(ctx, ITEM[q.it].name, 8, up, 16, '#fff');
+      txtOutline(ctx, q.txt || ITEM[q.it].name, 8, up, 16, '#fff');
       ctx.restore();
     });
     if (s.bits) s.bits.forEach(function (q) { ctx.fillStyle = 'rgba(214,150,70,' + q.t * 2 + ')'; ctx.fillRect(OX + q.x * CS - 4, OY + q.y * CS - 4, 8, 8); });
@@ -314,13 +368,14 @@
     // 양옆 정보판
     for (var q = 0; q < 2; q++) {
       var x0 = q ? W - OX + 18 : 18, oo = s.pl[q], w = OX - 36;
-      ctx.fillStyle = 'rgba(255,255,255,0.08)'; rrect(ctx, x0, OY, w, 230, 14); ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,0.08)'; rrect(ctx, x0, OY, w, 240, 14); ctx.fill();
       drawChar(ctx, q, x0 + w / 2, OY + 40, 22, { noShadow: true, face: q ? -1 : 1 });
       txt(ctx, CHAR[q].name + (view.me === q ? ' (나)' : ''), x0 + w / 2, OY + 80, 15, CHAR[q].light);
       for (var r = 0; r < ROUNDS; r++) { ctx.fillStyle = r < s.wins[q] ? '#ffd24a' : 'rgba(255,255,255,0.2)'; ctx.beginPath(); ctx.arc(x0 + w / 2 - 14 + r * 28, OY + 106, 9, 0, 7); ctx.fill(); }
       drawItem(ctx, 'f', x0 + 22, OY + 140, 20, 0); txt(ctx, '불꽃 ' + oo.range, x0 + w / 2 + 10, OY + 140, 14, '#ffb08a', 'center', false);
       drawItem(ctx, 'b', x0 + 22, OY + 166, 20, 0); txt(ctx, '폭탄 ' + oo.max, x0 + w / 2 + 10, OY + 166, 14, '#cfd6e6', 'center', false);
       drawItem(ctx, 's', x0 + 22, OY + 192, 20, 0); txt(ctx, '속도 ' + Math.round((oo.spd - 3.6) / 0.6 + 1), x0 + w / 2 + 10, OY + 192, 14, '#9ad8f2', 'center', false);
+      var gx0 = x0 + 22; if (oo.kick) { drawItem(ctx, 'k', gx0, OY + 218, 20, 0); txt(ctx, '킥', gx0 + 20, OY + 218, 11, '#ffd08a', 'center', false); gx0 += 44; } if (oo.glove) { drawItem(ctx, 'g', gx0, OY + 218, 20, 0); txt(ctx, '던지기', gx0 + 27, OY + 218, 11, '#d6b8ff', 'center', false); }
     }
     txt(ctx, s.round + '라운드 · 상대를 쓰러뜨리면 1승', W / 2, 20, 15, 'rgba(255,255,255,0.8)');
     txt(ctx, ROUNDS + '승 먼저', OX / 2, OY + 250, 13, 'rgba(255,255,255,0.5)', 'center', false);
@@ -446,7 +501,7 @@
     controls: 'stick', mirror: false, labels: { a: '폭탄', b: '' },
     bands: ['#26303f', '#26303f'], // 남는 화면 칸 색
     local: { bg: '#26303f', shared: true, edge: OX + CW * CS + 14, crop: [OX - 120, OY - 12, CW * CS + 240, CH * CS + 24] },
-    help: '폭탄으로 감귤 상자를 부수고 불꽃·폭탄·속도 아이템을 모아요. 불꽃에 닿으면 쓰러져요. 내 폭탄 불꽃도 조심해요. 상대를 쓰러뜨려야 라운드가 끝나고, 3승 먼저 하면 이겨요.',
+    help: '폭탄으로 감귤 상자를 부수고 불꽃·폭탄·속도 아이템을 모아요. 주황 킥을 먹으면 폭탄 쪽으로 걸어가 폭탄을 차서 미끄러뜨리고, 보라 글러브를 먹으면 폭탄 위에서 한 번 더 눌러 앞쪽 3칸 너머로 던져요. 불꽃에 닿으면 쓰러져요. 내 폭탄 불꽃도 조심해요. 상대를 쓰러뜨려야 라운드가 끝나고, 3승 먼저 하면 이겨요.',
     create: create, step: step, render: render, ai: ai, result: result
   });
 })();
