@@ -1,12 +1,12 @@
 'use strict';
 // 7. 붕어빵 가게 — 양쪽 가게에서 굽고, 가운데로 오는 손님을 먼저 잡는 쪽이 팔아요
 (function () {
-  var TIME = 90, RUSH = 20, MW = 104, MH = 70;
+  var TIME = 90, RUSH = 20, MW = 84, MH = 46, NM = 12;
   var FILL = { r: { name: '팥', color: '#6b2a22', price: 1000 }, c: { name: '슈크림', color: '#f3cf55', price: 1200 } };
   var GOLD = 3.6, PERFECT_HI = 6.2, BURN = 8.5;
   // 왼쪽 가게 기준 위치, 오른쪽은 좌우 대칭
   function mx(p, x, w) { return p ? W - x - w : x; }
-  function moldRect(p, i) { var c = i % 3, r = Math.floor(i / 3); return { x: mx(p, 22 + c * 122, MW), y: 272 + r * 92, w: MW, h: MH }; }
+  function moldRect(p, i) { var c = i % 4, r = Math.floor(i / 4); return { x: mx(p, 16 + c * 96, MW), y: 262 + r * 62, w: MW, h: MH }; }
   function fillRect(p, k) { return { x: mx(p, k === 'r' ? 22 : 118, 88), y: 458, w: 88, h: 62 }; }
   function trayRect(p) { return { x: mx(p, 216, 172), y: 452, w: 172, h: 76 }; }
   function inR(r, x, y, pad) { pad = pad || 0; return x >= r.x - pad && x <= r.x + r.w + pad && y >= r.y - pad && y <= r.y + r.h + pad; }
@@ -14,7 +14,7 @@
   var FRONT = { x: W / 2, y: 214 };
 
   function newShop(p) {
-    var m = []; for (var i = 0; i < 6; i++) m.push({ st: 0, a: 0, b: 0, fill: 'r', t: 0 });
+    var m = []; for (var i = 0; i < NM; i++) m.push({ st: 0, a: 0, b: 0, fill: 'r', t: 0 });
     return { molds: m, tray: [], money: 0, shown: 0, sel: 'r', msg: '', msgT: 0, served: 0, shake: 0 };
   }
   function create(seed) {
@@ -43,9 +43,9 @@
     ['r', 'c'].forEach(function (k) { if (inR(fillRect(p, k), x, y, 4)) { sh.sel = k; ev(s, 'move'); } });
     // 보관대 = 손님에게 건네기
     if (inR(trayRect(p), x, y, 6)) { serve(s, p); return; }
-    for (var i = 0; i < 6; i++) {
+    for (var i = 0; i < NM; i++) {
       var r = moldRect(p, i), m = sh.molds[i];
-      if (!inR(r, x, y, 8)) continue;
+      if (!inR(r, x, y, 5)) continue;
       if (m.t > 0) return; // 움직이는 중
       if (m.st === 0) { m.st = 1; m.t = 0.45; m.a = 0; m.b = 0; ev(s, 'drop'); }
       else if (m.st === 1) { m.st = 2; m.fill = sh.sel; m.t = 0.35; ev(s, 'pop'); }
@@ -174,14 +174,6 @@
     }
   }
   function drawMold(ctx, s, p, i) {
-    var mr = moldRect(p, i);
-    var q = []; MQ = q;
-    PIX.pixelate(ctx, Math.floor((mr.x - 12) / 3) * 3, Math.floor((mr.y - 56) / 3) * 3, mr.w + 24, mr.h + 72, 3, function (t) { drawMoldV(t, s, p, i); });
-    MQ = null; q.forEach(function (a) { txt.apply(null, [ctx].concat(a)); });
-  }
-  var MQ = null;
-  function mtxt(c) { var a = Array.prototype.slice.call(arguments, 1); if (MQ) MQ.push(a); else txt.apply(null, [c].concat(a)); }
-  function drawMoldV(ctx, s, p, i) {
     var r = moldRect(p, i), m = s.sh[p].molds[i], cx = r.x + r.w / 2, cy = r.y + r.h / 2;
     // 무쇠 틀
     ctx.fillStyle = '#2a2a2e'; rrect(ctx, r.x - 4, r.y - 4, r.w + 8, r.h + 8, 14); ctx.fill();
@@ -202,7 +194,7 @@
         // 기포
         ctx.fillStyle = 'rgba(255,255,255,0.6)';
         for (var b = 0; b < 4; b++) { var ph = (s.t * 0.8 + b * 0.27) % 1; ctx.beginPath(); ctx.arc(cx - 20 + b * 13, cy - 4 + (b % 2) * 8, 2 + ph * 2, 0, 7); ctx.fill(); }
-        mtxt(ctx, '속 넣기', cx, r.y + r.h + 14, 12, '#ffe7a8');
+        txt(ctx, '속 넣기', cx, cy + 12, 11, '#ffe7a8');
       }
     } else if (m.st === 2 || m.st === 3) {
       var top = m.st === 2 ? Math.min(m.a * 0.35, 1.6) : m.a, under = m.st === 2 ? m.a : m.b;
@@ -220,27 +212,23 @@
         if (m.st === 2) { ctx.fillStyle = FILL[m.fill].color; ctx.globalAlpha = Math.max(0.15, 0.6 - m.a * 0.12); ctx.beginPath(); ctx.ellipse(cx, cy, 13, 8, 0, 0, 7); ctx.fill(); ctx.globalAlpha = 1; }
       }
       // 아랫면 익는 정도 (초록 구간에서 뒤집기·꺼내기)
-      var gx = r.x + 6, gy = r.y + r.h + 8, gw = r.w - 12;
+      var gx = r.x + 6, gy = r.y + r.h + 7, gw = r.w - 12;
       ctx.fillStyle = 'rgba(0,0,0,0.45)'; rrect(ctx, gx, gy - 4, gw, 8, 4); ctx.fill();
       ctx.fillStyle = 'rgba(90,200,90,0.75)'; ctx.fillRect(gx + gw * GOLD / BURN, gy - 3, gw * (PERFECT_HI - GOLD) / BURN, 6);
       ctx.fillStyle = under > PERFECT_HI ? '#ff6a3d' : under >= GOLD ? '#7dff7a' : '#ffd36b';
       ctx.beginPath(); ctx.arc(gx + gw * Math.min(1, under / BURN), gy, 5, 0, 7); ctx.fill();
       if (m.t <= 0 && under > 1.2) steam(ctx, cx, r.y + 6, s.t + i * 0.37, under > PERFECT_HI ? 4 : 2, under > PERFECT_HI + 1);
-      if (m.t <= 0 && under >= GOLD && under <= PERFECT_HI) mtxt(ctx, m.st === 2 ? '뒤집기!' : '꺼내기!', cx, r.y - 10, 13, '#b8ffb0');
-      if (m.t <= 0 && under > PERFECT_HI) mtxt(ctx, '타요!', cx, r.y - 10, 13, '#ffb08a');
+      if (m.t <= 0 && under >= GOLD && under <= PERFECT_HI) txt(ctx, m.st === 2 ? '뒤집기!' : '꺼내기!', cx, r.y + 4, 12, '#b8ffb0');
+      if (m.t <= 0 && under > PERFECT_HI) txt(ctx, '타요!', cx, r.y + 4, 12, '#ffb08a');
     } else if (m.st === 4) {
       drawFish(ctx, cx, cy, fw, fh, '#2b1d16');
       steam(ctx, cx, r.y + 4, s.t + i, 5, true);
-      mtxt(ctx, '탔어요 · 눌러서 버리기', cx, r.y + r.h + 14, 11, '#ff9c80');
+      txt(ctx, '탔어요! 눌러서 버리기', cx, cy, 10, '#ff9c80');
     } else {
-      mtxt(ctx, '+', cx, cy, 26, 'rgba(255,255,255,0.18)');
+      txt(ctx, '+', cx, cy, 26, 'rgba(255,255,255,0.18)');
     }
   }
   function drawCustomer(ctx, s, c, sc) {
-    var R = 22 * sc;
-    PIX.pixelate(ctx, Math.floor((c.x - R * 2.2) / 3) * 3, Math.floor((c.y - R * 2.4) / 3) * 3, R * 4.4, R * 5, 3, function (t) { drawCustomerV(t, s, c, sc); });
-  }
-  function drawCustomerV(ctx, s, c, sc) {
     var bob = c.st === 'walk' || (c.st !== 'wait' && c.t > 0.7) ? Math.abs(Math.sin(c.t * 10)) * 4 : Math.sin(s.t * 2 + c.id) * 1;
     var hop = c.st === 'happy' && c.t < 0.7 ? Math.sin(c.t / 0.7 * Math.PI) * 18 : 0;
     var x = c.x, y = c.y - bob * sc - hop, r = 22 * sc, legSw = c.st === 'walk' ? Math.sin(c.t * 10) * 6 : 0;
@@ -323,10 +311,10 @@
     ctx.fillStyle = '#fff7e0'; rrect(ctx, sx, 160, 150, 40, 10); ctx.fill(); ctx.strokeStyle = CHAR[p].dark; ctx.lineWidth = 3; ctx.stroke();
     drawChar(ctx, p, sx + 24, 180, 15, { noShadow: true, face: 1 });
     txt(ctx, CHAR[p].name + ' 붕어빵', sx + 90, 181, 15, '#5a3b22');
-    // 틀 6개
+    // 틀 12개
     ctx.save(); ctx.translate(sk, 0);
-    ctx.fillStyle = '#1a1a1e'; rrect(ctx, (p ? W - 392 : 8), 258, 384, 186, 16); ctx.fill();
-    for (var m = 0; m < 6; m++) drawMold(ctx, s, p, m);
+    ctx.fillStyle = '#1a1a1e'; rrect(ctx, (p ? W - 392 : 8), 248, 384, 196, 16); ctx.fill();
+    for (var m = 0; m < NM; m++) drawMold(ctx, s, p, m);
     ctx.restore();
     // 속 고르기
     ['r', 'c'].forEach(function (k) {
@@ -364,11 +352,6 @@
     txt(ctx, (view.me === p ? '나 · ' : '') + CHAR[p].name + ' · 손님 ' + sh.served + '명', mxx, 50, 13, 'rgba(255,255,255,0.8)', p ? 'right' : 'left', false);
   }
   function render(ctx, s, view) {
-    PIX.pixelate(ctx, 0, 0, W, H, 4, function (c) { drawBack(c, s); });
-    drawShop(ctx, s, 0, view); drawShop(ctx, s, 1, view);
-    renderRest(ctx, s, view);
-  }
-  function drawBack(ctx, s) {
     // 바다·하늘·길
     var g = ctx.createLinearGradient(0, 0, 0, 240);
     g.addColorStop(0, '#ffb98a'); g.addColorStop(0.35, '#ffd9a8'); g.addColorStop(0.36, '#3fb4c8'); g.addColorStop(0.62, '#7fd6d6'); g.addColorStop(0.63, '#f1dfb2'); g.addColorStop(1, '#e8cf98');
@@ -380,8 +363,7 @@
     // 가운데 길
     ctx.fillStyle = '#e1c48c'; ctx.beginPath(); ctx.moveTo(W / 2 - 40, 150); ctx.lineTo(W / 2 + 40, 150); ctx.lineTo(W / 2 + 84, H); ctx.lineTo(W / 2 - 84, H); ctx.fill();
     ctx.fillStyle = 'rgba(160,120,70,0.25)'; for (var k = 0; k < 12; k++) ctx.fillRect(W / 2 - 50 + (k * 37) % 100, 260 + (k * 53) % 260, 4, 3);
-  }
-  function renderRest(ctx, s, view) {
+    drawShop(ctx, s, 0, view); drawShop(ctx, s, 1, view);
     // 손님: 뒤에서부터
     var list = s.cust.slice().sort(function (a, b) { return a.y - b.y; });
     list.forEach(function (c) { var sc = (c.st === 'walk' || c.st === 'wait') ? queueSpot(c.qi || 0).sc : 0.9; drawCustomer(ctx, s, c, c.st === 'walk' && c.qi > 0 ? Math.min(sc, 0.75) : sc); });
@@ -423,16 +405,16 @@
     var fc = frontCust(s);
     if (fc && trayCount(sh, 'r') >= fc.order.r && trayCount(sh, 'c') >= fc.order.c) { tapAt(trayRect(p)); return inp; }
     var i, m;
-    for (i = 0; i < 6; i++) { m = sh.molds[i]; if (m.t <= 0 && (m.st === 4 || (m.st === 3 && m.b >= GOLD + 0.4))) { tapAt(moldRect(p, i)); return inp; } }
-    for (i = 0; i < 6; i++) { m = sh.molds[i]; if (m.t <= 0 && m.st === 2 && m.a >= GOLD + 0.4) { tapAt(moldRect(p, i)); return inp; } }
+    for (i = 0; i < NM; i++) { m = sh.molds[i]; if (m.t <= 0 && (m.st === 4 || (m.st === 3 && m.b >= GOLD + 0.4))) { tapAt(moldRect(p, i)); return inp; } }
+    for (i = 0; i < NM; i++) { m = sh.molds[i]; if (m.t <= 0 && m.st === 2 && m.a >= GOLD + 0.4) { tapAt(moldRect(p, i)); return inp; } }
     // 필요한 속: 줄 선 손님 주문 - (보관대 + 굽는 중)
     var need = { r: 0, c: 0 };
     waiting(s).slice(0, 3).forEach(function (c) { need.r += c.order.r; need.c += c.order.c; });
     ['r', 'c'].forEach(function (k) { need[k] -= trayCount(sh, k); sh.molds.forEach(function (mm) { if (mm.st >= 2 && mm.st <= 3 && mm.fill === k) need[k]--; }); });
     var want = need.c > need.r ? 'c' : 'r';
-    for (i = 0; i < 6; i++) { m = sh.molds[i]; if (m.t <= 0 && m.st === 1) { if (sh.sel !== want) { tapAt(fillRect(p, want)); return inp; } tapAt(moldRect(p, i)); return inp; } }
+    for (i = 0; i < NM; i++) { m = sh.molds[i]; if (m.t <= 0 && m.st === 1) { if (sh.sel !== want) { tapAt(fillRect(p, want)); return inp; } tapAt(moldRect(p, i)); return inp; } }
     var busy = sh.molds.filter(function (mm) { return mm.st > 0; }).length;
-    if (sh.tray.length + busy < 9) for (i = 0; i < 6; i++) { m = sh.molds[i]; if (m.st === 0) { tapAt(moldRect(p, i)); return inp; } }
+    if (sh.tray.length + busy < 14) for (i = 0; i < NM; i++) { m = sh.molds[i]; if (m.st === 0) { tapAt(moldRect(p, i)); return inp; } }
     return inp;
   }
 
