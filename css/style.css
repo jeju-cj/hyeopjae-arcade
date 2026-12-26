@@ -73,3 +73,4 @@ button{font:inherit;color:inherit;border:0;cursor:pointer}
 .picks canvas{width:62px;height:62px;display:block;margin:0 auto}
 .picks span{display:block;font-size:12px;font-weight:700;margin-top:2px}
 .pickbox.small .picks button{width:62px}.pickbox.small .picks canvas{width:50px;height:50px}
+body.offline #mHost,body.offline #btnJoin{filter:grayscale(.85);opacity:.6}

@@ -61,8 +61,19 @@
   };
   $('mSolo').onclick = function () { modal('sheet', false); mode = 'solo'; startMatch((Math.random() * 1e9) | 0); };
   $('mLocal').onclick = function () { modal('sheet', false); mode = 'local'; startMatch((Math.random() * 1e9) | 0); };
-  $('mHost').onclick = function () { modal('sheet', false); openRoomHost(); };
-  $('btnJoin').onclick = function () { SFX.init(); $('joinStatus').textContent = ''; modal('joinModal', true); setTimeout(function () { $('joinCode').focus(); }, 100); };
+  var OFF_MSG = '친구와 대결은 인터넷이 있어야 해요. 혼자 연습과 한 폰 둘이서는 인터넷 없이도 돼요.';
+  function isOff() { return navigator.onLine === false; }
+  function netMark() {
+    var off = isOff(); document.body.classList.toggle('offline', off);
+    var sm = $('mHost').querySelector('small'); if (sm) sm.textContent = off ? '인터넷이 있어야 해요' : '방 만들고 코드 알려 주기';
+    if (!off && !Net.available()) { // 오프라인일 때 못 받은 연결 도구를 다시 받음
+      var old = document.getElementById('peerjs'); if (old) old.remove();
+      var sc = document.createElement('script'); sc.id = 'peerjs'; sc.async = true; sc.src = 'https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js'; document.body.appendChild(sc);
+    }
+  }
+  window.addEventListener('online', netMark); window.addEventListener('offline', netMark); netMark();
+  $('mHost').onclick = function () { if (isOff()) { toast(OFF_MSG, 3600); return; } modal('sheet', false); openRoomHost(); };
+  $('btnJoin').onclick = function () { SFX.init(); if (isOff()) { toast(OFF_MSG, 3600); return; } $('joinStatus').textContent = ''; modal('joinModal', true); setTimeout(function () { $('joinCode').focus(); }, 100); };
   $('btnJoinGo').onclick = function () { var c = $('joinCode').value.replace(/\D/g, ''); if (c.length !== 4) { $('joinStatus').textContent = '4자리 숫자를 넣어 주세요'; return; } joinRoom(c); };
   $('joinCode').addEventListener('keydown', function (e) { if (e.key === 'Enter') $('btnJoinGo').click(); });
   var snd = localStorage.getItem('hj-sound'); SFX.on = snd !== 'off';
@@ -82,7 +93,7 @@
   }
   function markPick() { $('roomGames').querySelectorAll('button').forEach(function (b) { b.classList.toggle('sel', G && b.dataset.id === G.id); }); }
   function openRoomHost() {
-    if (!Net.available()) { toast('친구 대결 연결 도구를 불러오지 못했어요. 인터넷 연결을 확인해 주세요.'); return; }
+    if (!Net.available()) { toast(isOff() ? OFF_MSG : '친구 대결 연결 도구를 불러오지 못했어요. 인터넷 연결을 확인해 주세요.', 3600); return; }
     mode = 'host'; me = 0; inRoom = true;
     show('room');
     $('roomLbl').textContent = '방 코드'; $('roomCode').textContent = '····';
@@ -112,8 +123,9 @@
     roomGames(false);
   }
   $('btnShare').onclick = function () {
-    var url = location.origin + location.pathname + '?room=' + Net.code;
+    var url = (/github\.io$/.test(location.hostname) ? location.origin + location.pathname : 'https://jeju-cj.github.io/hyeopjae-arcade/') + '?room=' + Net.code;
     var t = '협재오락실에서 한 판 해요! 방 코드 ' + Net.code;
+    if (window.HyeopjaeApp && window.HyeopjaeApp.share) { try { window.HyeopjaeApp.share(t + ' ' + url); return; } catch (e) { } }
     if (navigator.share) navigator.share({ title: '협재오락실', text: t, url: url }).catch(function () { });
     else if (navigator.clipboard) navigator.clipboard.writeText(t + ' ' + url).then(function () { toast('링크를 복사했어요'); });
   };
@@ -219,8 +231,9 @@
     if (typeof MUSIC !== 'undefined') MUSIC.play(G.music || 'beach');
   }
   function startMatch(seed) { prepareMatch(seed); }
-  function stopMatch() { running = false; Input.clear(); if (typeof MUSIC !== 'undefined') MUSIC.stop(); }
+  function stopMatch() { if (window.HyeopjaeApp) { try { window.HyeopjaeApp.orient('any'); } catch (e) { } } running = false; Input.clear(); if (typeof MUSIC !== 'undefined') MUSIC.stop(); }
   function tryLandscape(port) {
+    if (window.HyeopjaeApp) { try { window.HyeopjaeApp.orient(port ? 'portrait' : 'landscape'); } catch (e) { } return; } // 안드로이드 앱: 화면 방향을 앱이 돌림
     try {
       var el = document.documentElement;
       if (!document.fullscreenElement && el.requestFullscreen && /Android|Mobi/i.test(navigator.userAgent)) {
@@ -360,6 +373,14 @@
   $('resHome').onclick = function () {
     modal('result', false);
     if (mode === 'host' || mode === 'guest') leaveOnline(); else { stopMatch(); show('home'); }
+  };
+  // 안드로이드 앱의 뒤로 가기 버튼
+  window.__appBack = function () {
+    if ($('result').classList.contains('on')) { $('resHome').click(); return true; }
+    var m = document.querySelector('.modal.on'); if (m) { modal(m.id, false); return true; }
+    if ($('play').classList.contains('on')) { $('btnQuit').click(); return true; }
+    if ($('room').classList.contains('on')) { leaveOnline(); return true; }
+    return false;
   };
   $('btnQuit').onclick = function () {
     if (mode === 'host' || mode === 'guest') { if (confirm('방에서 나갈까요?')) leaveOnline(); }
