@@ -170,9 +170,13 @@
     var dx = t.x - CX, dy = t.y - CY, d = Math.sqrt(dx * dx + dy * dy) || 1;
     var ox = o.x - CX, oy = o.y - CY, od = Math.sqrt(ox * ox + oy * oy) || 1;
     var vx = o.x - t.x, vy = o.y - t.y, cd = Math.sqrt(vx * vx + vy * vy) || 1;
+    // 어려움: 상대가 돌진해 오면 맞받아 돌진(정면이면 덜 잃음), 상대가 돌진을 막 써서 못 쓸 때 들이받음
+    var aimOk = [0.0, 0.35, 0.55][L], noise = [0.5, 0.25, 0.08][L];
+    var hardDodge = L === 2;
+    if (L === 2 && cd - TR * 2 < 20) { inp.dx = vx / cd; inp.dy = vy / cd; return inp; } // 붙어 있을 땐 밀어붙임 (밀리는 쪽이 회전을 더 잃음)
+    if (L === 2) L = 1; // 어려움: 움직임은 보통과 같고, 돌진을 더 잘 피함 (아래)
     // 돌진: 상대를 바깥쪽으로 밀 수 있는 각도일 때
     var outward = (vx * ox + vy * oy) / (cd * od); // 1이면 상대 뒤(가운데 쪽)에 있음
-    var aimOk = [0.0, 0.35, 0.55][L], noise = [0.5, 0.25, 0.08][L];
     if (t.cd <= 0 && cd < [200, 230, 260][L] && cd > TR * 2.3 && outward > aimOk && t.spin > 12 && r < [0.04, 0.08, 0.15][L]) {
       mem.an++; inp.an = mem.an;
       var j = (r * 7 % 1 - 0.5) * noise; inp.dx = vx / cd - vy / cd * j; inp.dy = vy / cd + vx / cd * j;
@@ -190,7 +194,8 @@
       if (cd < TR * 2.6) { tx -= vx / cd * 0.9; ty -= vy / cd * 0.9; }
       // 상대가 나한테 돌진해 오면 옆으로 피함 (어려울수록 잘 피함)
       var ovr = -((o.vx - t.vx) * vx + (o.vy - t.vy) * vy) / cd;
-      if (L > 0 && ovr > 260 && cd < 220 && r < [0, 0.5, 0.85][L]) { tx += -vy / cd * side * 1.2; ty += vx / cd * side * 1.2; }
+      if (hardDodge && ovr > 180 && cd < 260) { var sd2 = (vx * o.vy - vy * o.vx) > 0 ? 1 : -1; tx += -vy / cd * sd2 * 1.6; ty += vx / cd * sd2 * 1.6; }
+      else if (L > 0 && ovr > 260 && cd < 220 && r < [0, 0.5, 0.85][L]) { tx += -vy / cd * side * 1.2; ty += vx / cd * side * 1.2; }
     }
     inp.dx = tx; inp.dy = ty;
     return inp;
