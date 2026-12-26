@@ -38,6 +38,11 @@ var MUSIC = (function () {
             'C5 . D5 E5 G5 - E5 . D5 . C5 . A4 - - . G4 . A4 C5 D5 - C5 . A4 - - - . . . . ',
       bass: 'A2 . E3 . A2 . E3 . G2 . D3 . G2 . D3 . F2 . C3 . F2 . C3 . E2 . B2 . E2 . B2 . ',
       drum: 'k . . h s . h . ' },
+    march: { bpm: 116,
+      lead: 'G4 . G4 G4 C5 - - . E5 . D5 C5 D5 - - . E5 . E5 F5 G5 - E5 . C5 . D5 . G4 - - . ' +
+            'A4 . A4 B4 C5 - A4 . G4 . E5 . D5 - - . C5 . E5 D5 C5 - B4 . A4 . B4 . C5 - - . ',
+      bass: 'C3 . G2 . C3 . G2 . C3 . G2 . G2 . D3 . C3 . G2 . E3 . C3 . F2 . C3 . G2 . D3 . ',
+      drum: 'k . s . k k s . ' },
     race: { bpm: 176,
       lead: 'D5 . F#5 . A5 . F#5 D5 E5 . G5 . B5 . A5 . F#5 . D5 . E5 F#5 G5 . A5 . . . B4 . D5 . ' +
             'G5 . F#5 . E5 . D5 . C#5 . D5 . E5 . A4 . B4 C#5 D5 . E5 . F#5 . E5 . D5 . . . . . ',
